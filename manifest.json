@@ -1,0 +1,11 @@
+{
+  "id": "rs2b2t-hd",
+  "name": "rs2b2t-HD",
+  "version": "0.1.0-alpha.1",
+  "rendererApi": 1,
+  "entrypoint": "src/index.mjs",
+  "backend": "webgl2",
+  "requires": { "webgl2": true, "domCanvas": true },
+  "compatibility": { "rs2b0t": "adapter-required", "rs2b2t": "adapter-required", "NG": "adapter-required" },
+  "headless": false
+}

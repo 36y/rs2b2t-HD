@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>rs2b2t-HD · Renderer Lab</title><link rel="stylesheet" href="/sandbox/style.css"></head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">HD</span><div><h1>rs2b2t<span>-HD</span></h1><p>Renderer lab</p></div></div><div class="header-right"><span class="status" id="status" role="status">Starting WebGL 2</span><button id="fullscreen" type="button">Fullscreen <span aria-hidden="true">⛶</span></button></div></header>
+  <main>
+    <section class="viewport" aria-label="Interactive 3D preview">
+      <canvas id="view" tabindex="0" aria-label="Original medieval landscape. Drag to orbit, scroll to zoom."></canvas>
+      <div class="top-overlay"><p>OFFLINE TEST SCENE</p><h2>The lakeside observatory</h2><span>Original procedural environment</span></div>
+      <div class="viewport-foot"><span>Drag to orbit&nbsp; · &nbsp;Scroll to zoom</span><button id="reset" type="button">Reset camera</button></div>
+      <div id="error" class="error" hidden role="alert"><h2>Preview unavailable</h2><p id="error-text"></p></div>
+    </section>
+    <aside>
+      <div class="panel-heading"><h2>Graphics</h2><span>v0.1 alpha</span></div>
+      <section class="section"><label for="quality">Quality preset</label><select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option selected value="high">High</option><option value="ultra">Ultra</option></select><p id="preset-description" class="hint">Balanced detail, soft shadows and atmospheric shading.</p></section>
+      <section class="section"><h3>Visual effects</h3>
+        <label class="switch-row"><span>Dynamic shadows</span><input type="checkbox" id="shadows" checked><span class="switch" aria-hidden="true"></span></label>
+        <label class="switch-row"><span>Atmospheric fog</span><input type="checkbox" id="fog" checked><span class="switch" aria-hidden="true"></span></label>
+        <label class="switch-row"><span>Surface detail</span><input type="checkbox" id="materials" checked><span class="switch" aria-hidden="true"></span></label>
+        <label class="switch-row"><span>Animated water</span><input type="checkbox" id="water" checked><span class="switch" aria-hidden="true"></span></label>
+      </section>
+      <section class="section"><label for="fps">Frame limit</label><select id="fps"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option><option value="0">Display refresh</option></select>
+        <label class="range-label" for="scale">Render scale <output id="scale-value" for="scale">100%</output></label><input id="scale" type="range" min="50" max="100" step="5" value="100"></section>
+      <section class="section metrics"><h3>Live renderer stats</h3><div class="stats-grid"><div><span id="stat-fps">—</span><small>FPS</small></div><div><span id="stat-frame">—</span><small>CPU ms / frame</small></div><div><span id="stat-draws">—</span><small>Draw calls</small></div><div><span id="stat-tris">—</span><small>Triangles</small></div><div><span id="stat-memory">—</span><small>Tracked GPU MiB</small></div><div><span id="stat-upload">—</span><small>Mesh uploads</small></div></div><p class="hint">Measured in this sandbox. CPU submission time is not GPU execution time.</p></section>
+      <section class="section last"><button id="pause" class="wide" type="button">Pause rendering</button><p class="hint">Runs independently of any game login or cache. Use this lab to evaluate visual features before client integration.</p></section>
+    </aside>
+  </main>
+  <script type="module" src="/sandbox/main.mjs"></script>
+</body></html>

@@ -1,0 +1,42 @@
+# Handoff to DeepSeek — rs2b2t-HD
+
+## Mission and current milestone
+
+Start with the HD-2 foundation in this repository. The final goal is an original lightweight graphics add-on with quality comparable to 117HD, not a clone of its renderer or assets. This is an engineering starting point, not a production-ready plugin. The project owner wants small, reviewable increments, measurable improvements and clean handoffs.
+
+**NG = rs2b0t = rs2b2t.** These are the same client/codebase, not three different adapters. Source is https://github.com/rs2b2t/rs2b0t; project is https://github.com/36y/rs2b2t-HD. RLHD is a reference: https://github.com/117HD/RLHD. Preserve the client-host boundary. Headless BlackBox must not load graphics.
+
+## Do first
+
+1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.
+2. Launch the offline lab with `npm start` and open http://127.0.0.1:4173 in a WebGL 2 browser. Run `npm run smoke` after installing optional Playwright/Chromium if available. Inspect the original landscape for proper orientation, shadow acne, bias, material shimmer, water sorting and fog. Record a screenshot and basic metrics privately for comparison.
+3. Read `docs/validation.md`, `docs/architecture.md`, `src/contract.d.mts` and `docs/rs2b0t-integration.md` before modifying client code. The last document contains specific audited source anchors.
+4. If browser validation fails, fix the renderer foundation before implementing a host adapter. Do not assert that the visual target is achieved just because shaders compile.
+
+## Prioritized milestones
+
+| Milestone | Outcome | Gate |
+|---|---|---|
+| HD-1 | Read-only architecture investigation | Completed source audit; no runtime evidence |
+| HD-2 | Original renderer vertical slice (this repository) | Offline tests, actual shader/browser validation where possible, deterministic scene, lifecycle and no external dependencies |
+| HD-3 | Thin adapter for the single client | Local capture/replay, projection and terrain/static model parity, UI/input/picking and classic fallback |
+| HD-4 | Visual parity foundations | Original normals, lighting, environment profiles, model color/texture mapping and animation; compare authorized captures |
+| HD-5 | Advanced materials/lighting | Terrain blending, asset-provenance-aware texture support, improved water, indoor lights, better shadow filtering/cascades, optional AO and color grading |
+| HD-6 | Performance and release | Incremental updates, instancing, LOD, measured multi-client budgets, loader/package, compatibility and recovery checks |
+
+## Critical non-goals for the next PR
+
+No game login, network or automation code changes; no headless overhead; no port of RuneLite; no copying game/RLHD assets, scenes or shaders; no heavyweight engine; no fake performance numbers. Do not assume support for game cache texture materials, bone animation, priority-sorted transparent faces or interface composition just because the fixture renders.
+
+## Decisions to preserve or revisit explicitly
+
+- Native ESM JavaScript with TypeScript declarations was chosen to make this initial sandbox run directly without a build step. The contract can remain stable if a TypeScript compilation pipeline is added later.
+- Renderer API v1 uses immutable typed arrays, stable IDs and revisions, Y-up world-space triangles and linear RGB. Scene snapshots are complete, not delta streams. Incremental commands and transforms should be designed against real client captures, not guessed.
+- One WebGL 2 canvas per enabled visual client; no background loop in renderer; host controls redraw and classic fallback.
+- Initial mesh and shadow budget limits are safeguards, not target-device performance guarantees. Measure first, tune afterward.
+- Single directional shadow map, procedural triplanar-style variation and approximate water are deliberate alpha tradeoffs; no PBR/texture loader or true reflection/refraction yet.
+- Rendering and UI are distinct from simulation. Pick the adapter/compositor based on evidence from upstream source and local authorized tests.
+
+## Suggested prompt for the next coding agent
+
+> Continue the rs2b2t-HD standalone renderer from the existing HD-2 foundation. Read HANDOFF.md and docs/validation.md first. Run the existing tests and confirm actual browser rendering; fix concrete regressions only. Then design and implement a small HD-3 adapter for rs2b0t (NG/rs2b2t is the same client). Start from a local authorized scene capture and verify camera, terrain, static-model and picking parity without modifying networking or automation. Keep the classic rendering path and require a user-controlled enable/disable. Use original shaders, do not copy 117HD or game assets. Measure performance with real benchmarks and maintain one adapter. Report exact tests run and distinguish offline from live-client validation.
