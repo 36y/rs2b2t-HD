@@ -57,3 +57,9 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 - Adaptive internal resolution (0.62?1.0) based on measured frame interval; High shadow kernel reduced to 8 taps; SSAO deterministic 8-sample with tighter radius/range and no per-pixel noise; shadow PCF fixed rotation; FXAA weaker; dither removed; bloom 0.28; terrain/model micro-noise reduced.
 - Lighting recalibrated: base exposure 0.90?0.92, ambient 0.62, sun diffuse 0.88, environment strength/colour clamps; local Varrock capture visually balanced with no excessive washout.
 - Tests: 33/33 and syntax checks passed; local build + capture 0 page errors. NG deployment validated by build and guarded rollback backup.
+
+## HD-11 native sharpness pass
+- Adaptive resolution default off (fixed native world buffer at 1920x1253 for 1920x1080 capture with assets ready); opt-in checkbox enables adaptive scaling.
+- Anti-alias default off; FXAA optional; UI pixel-nearest crisp; anisotropic filtering up to 16x; SSAO/FXAA no longer smear default High.
+- Local Varrock capture: 0 page errors, 193.8k tris, 182.8 MiB Ultra, 1920x1253 internal reported by diagnostics.
+- Source texture resolution audit: 44 sources 256x256, 8 sources 128x128, 2 sources 512x512; texture array target remains 256 (documented tradeoff for uniform GPU array memory/performance).

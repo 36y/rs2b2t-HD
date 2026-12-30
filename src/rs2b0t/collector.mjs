@@ -1,4 +1,4 @@
-// Extracts the client's loaded scene into renderer meshes without retaining
+﻿// Extracts the client's loaded scene into renderer meshes without retaining
 // client-owned arrays. Client units are 128 per tile; renderer Y is negated.
 import { atlasUv, ATLAS_ID } from './textures.mjs';
 import { resolveModelOverride } from '../compat.mjs';
@@ -809,7 +809,7 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
         dynamicInfer: true,
         forcedMaterial: override?.material ?? null,
         flatNormals: !!override?.flatNormals,
-        smoothLo: 0.25, smoothHi: 0.5,
+        smoothLo: 0.42, smoothHi: 0.66,
         refineGeometry,
       };
       addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false, modelOptions);
@@ -825,3 +825,4 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
 export function extractStaticScene(args) {
   return buildStaticScene(args.world, args.pix3d, args.maxLevel, args.revision ?? 0, args.atlas);
 }
+

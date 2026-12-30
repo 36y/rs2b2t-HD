@@ -114,7 +114,7 @@ function injectStyle() {
   max-width: none; max-height: none;
 }
 #game-stage > canvas#rs2b2t-hd-world { z-index: 2; image-rendering: auto; }
-#game-stage > canvas#rs2b2t-hd-ui { z-index: 3; image-rendering: auto; }
+#game-stage > canvas#rs2b2t-hd-ui { z-index: 3; image-rendering: pixelated; }
 #rs2b2t-hd-toggle {
   position: fixed; left: 10px; bottom: 10px; z-index: 99999;
   font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace;
@@ -150,7 +150,7 @@ function injectStyle() {
 }
 
 function loadSettings() {
-  const defaults = { quality: 'high', resolutionScale: 1, modelRefinement: null, overrides: {} };
+  const defaults = { quality: 'high', resolutionScale: 1, modelRefinement: null, adaptiveResolution: false, antiAlias: 'off', overrides: {} };
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch {}
   const search = new URLSearchParams(location.search);
@@ -164,7 +164,9 @@ function loadSettings() {
   scale = Math.max(0.25, Math.min(2, scale));
   const overrides = raw && typeof raw.overrides === 'object' && raw.overrides ? raw.overrides : {};
   const modelRefinement = typeof raw?.modelRefinement === 'boolean' ? raw.modelRefinement : defaults.modelRefinement;
-  return { quality: q, resolutionScale: scale, modelRefinement, overrides };
+  const adaptiveResolution = raw?.adaptiveResolution === true;
+  const antiAlias = raw?.antiAlias === 'fxaa' ? 'fxaa' : 'off';
+  return { quality: q, resolutionScale: scale, modelRefinement, adaptiveResolution, antiAlias, overrides };
 }
 
 function createAdapter(client) {
@@ -272,6 +274,7 @@ function createAdapter(client) {
     return {
       ...QUALITY_CONFIGS[q],
       ...env,
+      antiAlias: state.settings.antiAlias,
       ...state.settings.overrides,
     };
   }
@@ -358,6 +361,8 @@ function createAdapter(client) {
         <option value="high">High</option><option value="ultra">Ultra</option>
         <option value="multiclient">Multi-client</option></select></div>
       <div class="hd-row"><span>Resolution</span><input type="range" data-hd="scale" min="0.25" max="2" step="0.05"><span data-hd="scaleValue"></span></div>
+      <div class="hd-row"><span>Anti-alias</span><select data-hd="aa"><option value="off">Off (sharp)</option><option value="fxaa">FXAA</option></select></div>
+      <div class="hd-row"><label><input type="checkbox" data-hd="adaptive"> Adaptive resolution</label></div>
       <div class="hd-row"><label><input type="checkbox" data-hd="refine"> Enhanced model geometry</label></div>
       <div class="hd-row"><label><input type="checkbox" data-hd="showStats"> Show diagnostics</label></div>
       <div class="hd-note" data-hd="stats"></div>`;
@@ -376,9 +381,11 @@ function createAdapter(client) {
     q('enabled').addEventListener('change', (e) => { e.stopPropagation(); setEnabled(e.target.checked); syncPanel(); });
     q('quality').addEventListener('change', (e) => { e.stopPropagation(); configure({ quality: e.target.value, modelRefinement: null }); syncPanel(); });
     q('scale').addEventListener('input', (e) => { e.stopPropagation(); configure({ resolutionScale: Number(e.target.value) }); syncPanel(); });
+    q('aa').addEventListener('change', (e) => { e.stopPropagation(); configure({ antiAlias: e.target.value }); syncPanel(); });
+    q('adaptive').addEventListener('change', (e) => { e.stopPropagation(); configure({ adaptiveResolution: e.target.checked }); syncPanel(); });
     q('refine').addEventListener('change', (e) => { e.stopPropagation(); configure({ modelRefinement: e.target.checked }); syncPanel(); });
     q('showStats').addEventListener('change', (e) => { state.showDiagnostics = e.target.checked; syncPanel(); });
-    state.panelFields = { enabled: q('enabled'), quality: q('quality'), scale: q('scale'), scaleValue: q('scaleValue'), refine: q('refine'), showStats: q('showStats'), stats: q('stats') };
+    state.panelFields = { enabled: q('enabled'), quality: q('quality'), scale: q('scale'), scaleValue: q('scaleValue'), aa: q('aa'), adaptive: q('adaptive'), refine: q('refine'), showStats: q('showStats'), stats: q('stats') };
     state.showDiagnostics = false;
     syncPanel();
 
@@ -400,11 +407,14 @@ function createAdapter(client) {
     f.quality.value = state.settings.quality;
     f.scale.value = String(state.settings.resolutionScale ?? 1);
     f.scaleValue.textContent = `${Math.round((state.settings.resolutionScale ?? 1) * 100)}%`;
+    f.aa.value = state.settings.antiAlias ?? 'off';
+    f.adaptive.checked = !!state.settings.adaptiveResolution;
     f.refine.checked = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
     f.showStats.checked = !!state.showDiagnostics;
+    const resLine = `${s.width}x${s.height} internal @ ${Number(s.pixelRatio ?? 1).toFixed(2)}x`;
     f.stats.textContent = state.showDiagnostics
-      ? `${s.width}x${s.height} native | ${s.quality}\n${s.environment}${s.environmentArea ? ' / ' + s.environmentArea : ''} | lights ${s.pointLights ?? 0}\n${s.drawCalls} draws | ${Math.round(s.triangles)} tris | ${s.fps ?? 0} fps\n${(s.gpuBytes / 1048576).toFixed(1)} MiB tracked | ${s.assetLayers} layers`
-      : (state.enabled ? 'HD active. Settings persist locally.' : 'Classic renderer active.');
+      ? `${resLine} | ${s.quality}\n${s.environment}${s.environmentArea ? ' / ' + s.environmentArea : ''} | lights ${s.pointLights ?? 0}\n${s.drawCalls} draws | ${Math.round(s.triangles)} tris | ${s.fps ?? 0} fps\n${(s.gpuBytes / 1048576).toFixed(1)} MiB tracked | ${s.assetLayers} layers`
+      : (state.enabled ? `HD active | ${resLine}` : 'Classic renderer active.');
   }
   function ensureCanvases() {
     if (state.worldCanvas && state.uiCanvas) return;
@@ -447,7 +457,7 @@ function createAdapter(client) {
     if (!state.sizeDirty && Math.abs(prev.width - cssW) < 0.01 && Math.abs(prev.height - cssH) < 0.01 && prev.dpr === dpr) return;
     state.sizeDirty = false;
     state.clientRect = { width: cssW, height: cssH, dpr };
-    const adaptive = Math.max(0.6, Math.min(1, state.adaptiveScale));
+    const adaptive = state.settings.adaptiveResolution ? Math.max(0.6, Math.min(1, state.adaptiveScale)) : 1;
     let width = Math.max(1, Math.round(cssW * dpr * state.settings.resolutionScale * adaptive));
     let height = Math.max(1, Math.round(cssH * dpr * state.settings.resolutionScale * adaptive));
     const pixels = width * height;
@@ -505,11 +515,16 @@ function createAdapter(client) {
   }
   function configure(options = {}) {
     if (typeof options !== 'object' || !options) throw new TypeError('configure expects an object');
-    const { quality, resolutionScale, modelRefinement, ...overrides } = options;
+    const { quality, resolutionScale, modelRefinement, adaptiveResolution, antiAlias, ...overrides } = options;
     if (modelRefinement !== undefined && modelRefinement !== null && typeof modelRefinement !== 'boolean') {
       throw new TypeError('modelRefinement must be a boolean or null');
     }
     if (modelRefinement !== undefined) state.settings.modelRefinement = modelRefinement;
+    if (adaptiveResolution !== undefined) state.settings.adaptiveResolution = !!adaptiveResolution;
+    if (antiAlias !== undefined) {
+      if (antiAlias !== 'off' && antiAlias !== 'fxaa') throw new RangeError('antiAlias must be off or fxaa');
+      state.settings.antiAlias = antiAlias;
+    }
     if (quality !== undefined) {
       const q = normalizeQuality(quality);
       if (!q) throw new RangeError(`quality must be one of: ${QUALITY_LEVELS.join(', ')}`);
@@ -545,6 +560,8 @@ function createAdapter(client) {
       quality: state.settings.quality,
       resolutionScale: state.settings.resolutionScale,
       modelRefinement: state.settings.modelRefinement,
+      adaptiveResolution: state.settings.adaptiveResolution,
+      antiAlias: state.settings.antiAlias,
       effectiveModelRefinement: state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false,
       renderer: r ? { ...r.config } : buildRendererOptions(),
       resolution: { width: state.stats.width, height: state.stats.height, pixelRatio: state.stats.pixelRatio },
@@ -665,7 +682,7 @@ function createAdapter(client) {
           st.fps = Math.round(1000 / Math.max(1, state.frameIntervalEma));
           state.adaptiveFrames++;
           const t = performance.now();
-          if (state.adaptiveFrames >= 45 && t - state.lastAdaptiveChange > 1200) {
+          if (state.settings.adaptiveResolution && state.adaptiveFrames >= 45 && t - state.lastAdaptiveChange > 1200) {
             const target = state.frameIntervalEma > 24 ? Math.max(0.62, state.adaptiveScale * 0.88)
               : state.frameIntervalEma < 16 ? Math.min(1, state.adaptiveScale * 1.06) : state.adaptiveScale;
             if (Math.abs(target - state.adaptiveScale) > 0.02) {
@@ -722,8 +739,7 @@ function createAdapter(client) {
       state.uiScratchCtx.putImageData(state.uiImage, 0, 0);
       const ctx = state.uiCtx;
       ctx.clearRect(0, 0, state.uiCanvas.width, state.uiCanvas.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(state.uiScratch, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 0, 0, state.uiCanvas.width, state.uiCanvas.height);
       state.uiHasContent = true;
     } else if (state.uiHasContent) {

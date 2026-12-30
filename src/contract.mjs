@@ -33,7 +33,7 @@ export const LIMITS = Object.freeze({
 const preset = (quality, shadows, shadowResolution, shadowDistance, shadowKernel,
     renderScale, maxDrawDistance, fpsLimit, materials, water, bloom, ssao, shadowCascades) => Object.freeze({
     quality, shadows, shadowResolution, shadowDistance, shadowKernel,
-    renderScale, maxDrawDistance, fpsLimit, materials, water, bloom, ssao, shadowCascades, fog: true,
+    renderScale, maxDrawDistance, fpsLimit, materials, water, bloom, ssao, shadowCascades, fog: true, antiAlias: 'off',
 });
 
 /**
@@ -114,6 +114,7 @@ export function normalizeConfig(options = {}, previous = undefined) {
     for (const field of ['shadows', 'fog', 'materials', 'water', 'bloom', 'ssao']) {
         if (typeof config[field] !== 'boolean') throw typeError(field, 'a boolean');
     }
+    if (!['off', 'fxaa'].includes(config.antiAlias)) throw rangeError('antiAlias', 'off or fxaa');
     scalar(config.shadowResolution, 'shadowResolution', 128, LIMITS.maxShadowResolution, true);
     if ((config.shadowResolution & (config.shadowResolution - 1)) !== 0) {
         throw rangeError('shadowResolution', 'a power of two');

@@ -502,6 +502,7 @@ uniform float uFar;
 uniform float uTanFov;
 uniform float uAspect;
 uniform float uSSAO;
+uniform int uFXAA;
 uniform float uExposure;
 uniform float uBloomStrength;
 ${TONE_GLSL}
@@ -576,7 +577,7 @@ void main() {
     float depth=texture(uDepth,vUv).r;
     float ao=uSSAO>0.5?ambientOcclusion(vUv,depth):1.0;
     ao=mix(1.0,ao,0.68);
-    vec3 scene=fxaa(vUv)*ao;
+    vec3 scene=(uFXAA==1?fxaa(vUv):texture(uScene,vUv).rgb)*ao;
     vec3 color=scene+texture(uBloom,vUv).rgb*uBloomStrength;
     color=tonemap(color,uExposure);
     float luma=dot(color,vec3(0.2126,0.7152,0.0722));
