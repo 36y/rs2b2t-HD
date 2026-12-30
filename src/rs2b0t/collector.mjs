@@ -2,6 +2,7 @@
 // client-owned arrays. Client units are 128 per tile; renderer Y is negated.
 import { atlasUv, ATLAS_ID } from './textures.mjs';
 import { resolveModelOverride } from '../compat.mjs';
+import { objectLightsFor } from '../light-library.mjs';
 
 const TILE = 128;
 const CHUNK = 26;
@@ -198,7 +199,8 @@ function addModelSource(store, source, place, chunk, ctx, allowInferred = true, 
       : (typeof source.getTempModel === 'function' ? source.getTempModel() : null);
   } catch { return; }
   if (!model || !model.numFaces || !model.numPoints) return;
-  addModel(store, model, place, chunk, ctx, allowInferred, options);
+  const effective = options ?? (ctx?.staticRefine ? { refineGeometry: true, maxRefineFaces: 100, staticRefine: true } : null);
+  addModel(store, model, place, chunk, ctx, allowInferred, effective);
 }
 
 function addModel(store, m, place, chunk, ctx, allowInferred = true, options = null) {
@@ -244,7 +246,12 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
     accum[v*3] /= l; accum[v*3+1] /= l; accum[v*3+2] /= l;
   }
   const flatNormals = !!options?.flatNormals;
-  const refineGeometry = !!options?.refineGeometry && faces <= 6000;
+  let refineGeometry = !!options?.refineGeometry && faces <= (options?.maxRefineFaces ?? 6000);
+  if (refineGeometry && options?.staticRefine) {
+    const cost = faces * 3;
+    if ((ctx.refineBudget ?? 0) < cost) refineGeometry = false;
+    else ctx.refineBudget -= cost;
+  }
   const smoothLo = options?.smoothLo ?? 0.58, smoothHi = options?.smoothHi ?? 0.8;
   const cornerNormal = (vertex, f) => {
     const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
@@ -627,28 +634,44 @@ function buildSplatMaps(world, pix3d, levels, maxX, maxZ) {
   return textures;
 }
 
-function addDecor(store, decor, chunk, ctx) {
+function pushObjectLights(ctx, hit, place, level) {
+  if (!hit?.templates || !ctx.lights || ctx.lights.length >= 192) return;
+  const bx = place.x / TILE, by = -place.y / TILE, bz = -place.z / TILE;
+  for (const t of hit.templates) {
+    if (ctx.lights.length >= 192) break;
+    ctx.lights.push({
+      position: [bx + t.dx, by + t.dy, bz - t.dz],
+      color: t.color,
+      radius: t.radius,
+      intensity: t.strength,
+      kind: t.kind,
+      plane: level,
+    });
+  }
+}
+
+function addDecor(store, decor, chunk, ctx, level = 0) {
   const source = decor.model;
   if (!source) return;
-  const options = ctx.locOverride ? ctx.locOverride(decor.typecode) : null;
+  const locHit = ctx.locLookup ? ctx.locLookup(decor.typecode) : null;
+  const options = locHit?.options ?? null;
   const angle = decor.angle | 0;
   const wshape = decor.wshape | 0;
   if ((wshape & 0x300) !== 0) {
     if ((wshape & 0x100) !== 0) {
       const a = angle & 3;
-      addModelSource(store, source, {
-        x: decor.x + DECORXOF[a], y: decor.y, z: decor.z + DECORZOF[a],
-        yaw: (a * 512 + 256) & 0x7ff,
-      }, chunk, ctx, true, options);
+      const px = decor.x + DECORXOF[a], pz = decor.z + DECORZOF[a];
+      pushObjectLights(ctx, locHit, { x: px, y: decor.y, z: pz }, level);
+      addModelSource(store, source, { x: px, y: decor.y, z: pz, yaw: (a * 512 + 256) & 0x7ff }, chunk, ctx, true, options);
     }
     if ((wshape & 0x200) !== 0) {
       const a = angle & 3;
-      addModelSource(store, source, {
-        x: decor.x + DECORXOF2[a], y: decor.y, z: decor.z + DECORZOF2[a],
-        yaw: (a * 512 + 1280) & 0x7ff,
-      }, chunk, ctx, true, options);
+      const px = decor.x + DECORXOF2[a], pz = decor.z + DECORZOF2[a];
+      pushObjectLights(ctx, locHit, { x: px, y: decor.y, z: pz }, level);
+      addModelSource(store, source, { x: px, y: decor.y, z: pz, yaw: (a * 512 + 1280) & 0x7ff }, chunk, ctx, true, options);
     }
   } else {
+    pushObjectLights(ctx, locHit, { x: decor.x, y: decor.y, z: decor.z }, level);
     addModelSource(store, source, { x: decor.x, y: decor.y, z: decor.z, yaw: angle }, chunk, ctx, true, options);
   }
 }
@@ -656,18 +679,21 @@ function addDecor(store, decor, chunk, ctx) {
 export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, options = {}) {
   const store = createStore(revision, 's');
   const ctx = { pix3d, atlas, sinTable: pix3d.sinTable, cosTable: pix3d.cosTable };
+  ctx.lights = [];
+  ctx.staticRefine = !!options.refineStatic;
+  ctx.refineBudget = 60000;
   if (options.locName) {
     const cache = new Map();
-    ctx.locOverride = (typecode) => {
+    ctx.locLookup = (typecode) => {
       const id = (typecode >>> 14) & 0xffff;
       if (!id) return null;
       if (cache.has(id)) return cache.get(id);
       const name = options.locName(id);
       const hit = name ? resolveModelOverride(name, { kind: 'object' }) : null;
-      const result = hit ? {
-        forcedMaterial: hit.material ?? null,
-        flatNormals: !!hit.flatNormals,
-      } : null;
+      const result = {
+        options: hit ? { forcedMaterial: hit.material ?? null, flatNormals: !!hit.flatNormals } : null,
+        templates: name ? objectLightsFor(name) : null,
+      };
       cache.set(id, result);
       return result;
     };
@@ -694,14 +720,18 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, option
 
         const wall = tile.wall;
         if (wall) {
-          const wallOptions = ctx.locOverride ? ctx.locOverride(wall.typecode) : null;
+          const wallHit = ctx.locLookup ? ctx.locLookup(wall.typecode) : null;
+          const wallOptions = wallHit?.options ?? null;
+          pushObjectLights(ctx, wallHit, { x: wall.x, y: wall.y, z: wall.z }, level);
           addModelSource(store, wall.model1, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
           addModelSource(store, wall.model2, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
         }
-        if (tile.decor) addDecor(store, tile.decor, chunk, ctx);
+        if (tile.decor) addDecor(store, tile.decor, chunk, ctx, level);
         if (tile.groundDecor) {
           const gd = tile.groundDecor;
-          addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx, true, ctx.locOverride ? ctx.locOverride(gd.typecode) : null);
+          const gdHit = ctx.locLookup ? ctx.locLookup(gd.typecode) : null;
+          pushObjectLights(ctx, gdHit, { x: gd.x, y: gd.y, z: gd.z }, level);
+          addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx, true, gdHit?.options ?? null);
         }
         if (tile.groundObject) {
           const go = tile.groundObject;
@@ -715,13 +745,15 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, option
           for (let i = 0; i < (tile.spriteCount | 0); i++) {
             const sprite = sprites[i];
             if (!sprite || dynamicSet.has(sprite)) continue;
-            addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx, true, ctx.locOverride ? ctx.locOverride(sprite.typecode) : null);
+            const spHit = ctx.locLookup ? ctx.locLookup(sprite.typecode) : null;
+            pushObjectLights(ctx, spHit, { x: sprite.x, y: sprite.y, z: sprite.z }, level);
+            addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx, true, spHit?.options ?? null);
           }
         }
       }
     }
   }
-  const scene = { meshes: store.meshes() };
+  const scene = { meshes: store.meshes(), lights: ctx.lights ?? [] };
   scene.textures = [];
   if (atlas?.texture) scene.textures.push(atlas.texture);
   for (const texture of splatTextures) scene.textures.push(texture);

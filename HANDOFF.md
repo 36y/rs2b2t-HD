@@ -25,6 +25,8 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 
 - **HD-8 point lights and model-override breadth**: generated compact runtime object override index (19,724 semantic names) and wired `LocType` name resolution into static world rendering; 1,203 coordinate-based RLHD lights imported into a spatial grid and rendered as up to 8 flickering local lights (`setPointLights`), with 1,915 object-keyed lights retained as metadata for future object mapping; added conditional-environment filtering, dynamic Phong refinement, regression tests for asset-module hashes and point-light/material-library lifecycle. Local Varrock capture: 0 page errors, 32 layers, 184 MiB tracked at Ultra.
 
+- **HD-9 rendering batch**: in-client HD settings panel (HD toggle, quality, resolution scale, enhanced model geometry, diagnostics) with event isolation; object-keyed RLHD light templates (2,126 templates / 1,546 names) emitted from live named locs and merged with coordinate lights; bounded static model Phong refinement (+60k-face budget, max 100-face models); lazy refraction render targets; high-quality interface upscaling; seasonal environment filtering and static/scene correctness fixes. NG deployment is handled through explicit backup/rollback installer targeting the confirmed existing `rs2b0t-ng` client only.
+
 ## Do first
 
 1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.

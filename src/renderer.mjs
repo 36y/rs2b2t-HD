@@ -232,6 +232,38 @@ function unchanged(resource,mesh) {
  * Standalone WebGL2 backend. A dedicated canvas is required.
  * Scene arrays remain owned by the host and must be immutable for each revision.
  */
+function makePostTexture(gl, w, h) {
+  const texture = gl.createTexture();
+  if (!texture) throw new Error('Unable to allocate post texture');
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  return texture;
+}
+function makePostDepth(gl, w, h) {
+  const texture = gl.createTexture();
+  if (!texture) throw new Error('Unable to allocate post depth texture');
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  return texture;
+}
+function makePostTarget(gl, texture, depthTexture) {
+  const framebuffer = gl.createFramebuffer();
+  if (!framebuffer) throw new Error('Unable to allocate post framebuffer');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  if (depthTexture) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTexture, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('HD post framebuffer unavailable');
+  return framebuffer;
+}
+
 export class HdRenderer {
   constructor(canvas,options={}) {
     if(!canvas || typeof canvas.getContext!=='function')throw new TypeError('A dedicated canvas is required');
@@ -375,52 +407,16 @@ export class HdRenderer {
     const bw=Math.max(1,width>>1),bh=Math.max(1,height>>1);
     if(this.post&&this.post.width===width&&this.post.height===height)return;
     const next={width,height,bloomWidth:bw,bloomHeight:bh};
-    const makeTexture=(w,h)=>{
-      const texture=gl.createTexture();
-      if(!texture)throw new Error('Unable to allocate post texture');
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
-      return texture;
-    };
-    const makeDepthTexture=(w,h)=>{
-      const texture=gl.createTexture();
-      if(!texture)throw new Error('Unable to allocate post depth texture');
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
-      return texture;
-    };
-    const makeTarget=(texture,depthTexture)=>{
-      const framebuffer=gl.createFramebuffer();
-      if(!framebuffer)throw new Error('Unable to allocate post framebuffer');
-      gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
-      if(depthTexture)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depthTexture,0);
-      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
-        throw new Error('HD post framebuffer unavailable');
-      }
-      return framebuffer;
-    };
     try {
-      next.sceneColor=makeTexture(width,height);
-      next.brightTex=makeTexture(bw,bh);
-      next.blurATex=makeTexture(bw,bh);
-      next.blurBTex=makeTexture(bw,bh);
-      next.depthTex=makeDepthTexture(width,height);
-      next.sceneFbo=makeTarget(next.sceneColor,next.depthTex);
-      next.brightFbo=makeTarget(next.brightTex,null);
-      next.blurAFbo=makeTarget(next.blurATex,null);
-      next.blurBFbo=makeTarget(next.blurBTex,null);
-      next.refractColor=makeTexture(width,height);
-      next.refractDepth=makeDepthTexture(width,height);
-      next.refractFbo=makeTarget(next.refractColor,next.refractDepth);
+      next.sceneColor=makePostTexture(gl,width,height);
+      next.brightTex=makePostTexture(gl,bw,bh);
+      next.blurATex=makePostTexture(gl,bw,bh);
+      next.blurBTex=makePostTexture(gl,bw,bh);
+      next.depthTex=makePostDepth(gl,width,height);
+      next.sceneFbo=makePostTarget(gl,next.sceneColor,next.depthTex);
+      next.brightFbo=makePostTarget(gl,next.brightTex,null);
+      next.blurAFbo=makePostTarget(gl,next.blurATex,null);
+      next.blurBFbo=makePostTarget(gl,next.blurBTex,null);
       const previous=this.post;
       this.post=next;
       if(previous)destroyPost(gl,previous);
@@ -428,6 +424,27 @@ export class HdRenderer {
     } catch(error) {
       destroyPost(gl,next);
       throw error;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+    }
+  }
+  ensureRefractionTargets(){
+    const p=this.post;
+    if(!p)return false;
+    if(p.refractFbo)return true;
+    const gl=this.gl;
+    try {
+      p.refractColor=makePostTexture(gl,p.width,p.height);
+      p.refractDepth=makePostDepth(gl,p.width,p.height);
+      p.refractFbo=makePostTarget(gl,p.refractColor,p.refractDepth);
+      this.updateMemoryStats();
+      return true;
+    } catch(error) {
+      destroyPost(gl,p);
+      this.post=null;
+      this.hdrSupported=false;
+      return false;
     } finally {
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.bindTexture(gl.TEXTURE_2D,null);
@@ -441,7 +458,7 @@ export class HdRenderer {
     bytes+=this.detailBytes;
     if(this.post){
       const p=this.post;
-      bytes+=p.width*p.height*(8+4)*2+p.bloomWidth*p.bloomHeight*8*3;
+      bytes+=p.width*p.height*12+(p.refractColor?p.width*p.height*12:0)+p.bloomWidth*p.bloomHeight*8*3;
     }
     this.stats.gpuBytes=bytes;
     this.stats.meshCount=this.resources.size+this.dynamicResources.size;
@@ -871,12 +888,21 @@ export class HdRenderer {
     }
     if(this.water.length){
       const p=this.post;
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,p.sceneFbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,p.refractFbo);
-      gl.blitFramebuffer(0,0,this.canvas.width,this.canvas.height,0,0,this.canvas.width,this.canvas.height,
-        gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
-      gl.bindFramebuffer(gl.FRAMEBUFFER,p.sceneFbo);
-      gl.uniform1i(u.uHasRefraction,1);
+      let refraction=false;
+      if(p){
+        if(!p.refractFbo)refraction=this.ensureRefractionTargets();
+        else refraction=true;
+      }
+      if(refraction){
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER,p.sceneFbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,p.refractFbo);
+        gl.blitFramebuffer(0,0,this.canvas.width,this.canvas.height,0,0,this.canvas.width,this.canvas.height,
+          gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,p.sceneFbo);
+        gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,p.refractColor);
+        gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,p.refractDepth);
+        gl.uniform1i(u.uHasRefraction,1);
+      }
       this.water.sort((a,b)=>b.distance-a.distance);
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
       for(const r of this.water)draw(r);

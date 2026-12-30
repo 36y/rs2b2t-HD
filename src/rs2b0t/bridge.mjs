@@ -114,7 +114,7 @@ function injectStyle() {
   max-width: none; max-height: none;
 }
 #game-stage > canvas#rs2b2t-hd-world { z-index: 2; image-rendering: auto; }
-#game-stage > canvas#rs2b2t-hd-ui { z-index: 3; image-rendering: pixelated; }
+#game-stage > canvas#rs2b2t-hd-ui { z-index: 3; image-rendering: auto; }
 #rs2b2t-hd-toggle {
   position: fixed; left: 10px; bottom: 10px; z-index: 99999;
   font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace;
@@ -123,7 +123,29 @@ function injectStyle() {
 }
 #rs2b2t-hd-toggle[data-state="on"] { border-color: #3f7d55; color: #b8efc4; }
 #rs2b2t-hd-toggle[data-state="off"] { color: #c9d2d6; }
-#rs2b2t-hd-toggle[data-state="failed"] { border-color: #8a4b4b; color: #ffc2c2; }`;
+#rs2b2t-hd-toggle[data-state="failed"] { border-color: #8a4b4b; color: #ffc2c2; }
+#rs2b2t-hd-settings-toggle {
+  position: fixed; left: 112px; bottom: 10px; z-index: 99999;
+  font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace;
+  padding: 6px 9px; border-radius: 4px; border: 1px solid #3a4a52;
+  background: #12191c; color: #d7e5ea; cursor: pointer; opacity: .86;
+}
+#rs2b2t-hd-panel {
+  position: fixed; left: 10px; bottom: 44px; z-index: 99999; width: 250px;
+  display: none; padding: 10px; border-radius: 6px; border: 1px solid #3a4a52;
+  background: rgba(12,18,21,.96); color: #d7e5ea;
+  font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45);
+}
+#rs2b2t-hd-panel.open { display: block; }
+#rs2b2t-hd-panel .hd-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+#rs2b2t-hd-panel select, #rs2b2t-hd-panel input[type="number"] {
+  width: 108px; background: #162126; color: #d7e5ea; border: 1px solid #3a4a52; border-radius: 3px; font: inherit;
+}
+#rs2b2t-hd-panel input[type="range"] { width: 116px; }
+#rs2b2t-hd-panel .hd-note { margin-top: 7px; color: #9fb3ba; font-size: 11px; white-space: pre-line; }
+#rs2b2t-hd-panel button { font: inherit; background: #1b2a30; color: #d7e5ea; border: 1px solid #3a4a52; border-radius: 3px; padding: 4px 7px; cursor: pointer; }
+`;
   document.head.appendChild(style);
 }
 
@@ -205,6 +227,7 @@ function createAdapter(client) {
     locTypeClass: null,
     locNameCache: new Map(),
     lightKey: '',
+    objectLights: [],
   };
 
   if (!state.library) {
@@ -314,6 +337,47 @@ function createAdapter(client) {
     button.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
     document.body.appendChild(button);
     state.ui = button;
+
+    const gear = document.createElement('button');
+    gear.id = 'rs2b2t-hd-settings-toggle';
+    gear.type = 'button';
+    gear.textContent = 'HD settings';
+    document.body.appendChild(gear);
+    state.settingsButton = gear;
+
+    const panel = document.createElement('div');
+    panel.id = 'rs2b2t-hd-panel';
+    panel.innerHTML = `
+      <div class="hd-row"><label><input type="checkbox" data-hd="enabled"> HD rendering (F8)</label></div>
+      <div class="hd-row"><span>Quality</span><select data-hd="quality">
+        <option value="low">Low</option><option value="medium">Medium</option>
+        <option value="high">High</option><option value="ultra">Ultra</option>
+        <option value="multiclient">Multi-client</option></select></div>
+      <div class="hd-row"><span>Resolution</span><input type="range" data-hd="scale" min="0.25" max="2" step="0.05"><span data-hd="scaleValue"></span></div>
+      <div class="hd-row"><label><input type="checkbox" data-hd="refine"> Enhanced model geometry</label></div>
+      <div class="hd-row"><label><input type="checkbox" data-hd="showStats"> Show diagnostics</label></div>
+      <div class="hd-note" data-hd="stats"></div>`;
+    document.body.appendChild(panel);
+    state.panel = panel;
+    const q = (name) => panel.querySelector(`[data-hd="${name}"]`);
+    const stop = (e) => e.stopPropagation();
+    for (const type of ['keydown', 'keyup', 'keypress', 'mousedown', 'mouseup', 'click', 'wheel']) {
+      panel.addEventListener(type, stop, true);
+    }
+    gear.addEventListener('click', (e) => {
+      e.stopPropagation();
+      panel.classList.toggle('open');
+      if (panel.classList.contains('open')) syncPanel();
+    });
+    q('enabled').addEventListener('change', (e) => { e.stopPropagation(); setEnabled(e.target.checked); syncPanel(); });
+    q('quality').addEventListener('change', (e) => { e.stopPropagation(); configure({ quality: e.target.value, modelRefinement: null }); syncPanel(); });
+    q('scale').addEventListener('input', (e) => { e.stopPropagation(); configure({ resolutionScale: Number(e.target.value) }); syncPanel(); });
+    q('refine').addEventListener('change', (e) => { e.stopPropagation(); configure({ modelRefinement: e.target.checked }); syncPanel(); });
+    q('showStats').addEventListener('change', (e) => { state.showDiagnostics = e.target.checked; syncPanel(); });
+    state.panelFields = { enabled: q('enabled'), quality: q('quality'), scale: q('scale'), scaleValue: q('scaleValue'), refine: q('refine'), showStats: q('showStats'), stats: q('stats') };
+    state.showDiagnostics = false;
+    syncPanel();
+
     const onKey = (e) => {
       if (e.code === 'F8') { e.preventDefault(); toggle(); }
     };
@@ -323,6 +387,20 @@ function createAdapter(client) {
       destroyRenderer();
     });
     setStatusText();
+  }
+  function syncPanel() {
+    const f = state.panelFields;
+    if (!f) return;
+    const s = state.stats;
+    f.enabled.checked = state.enabled && !state.failed;
+    f.quality.value = state.settings.quality;
+    f.scale.value = String(state.settings.resolutionScale ?? 1);
+    f.scaleValue.textContent = `${Math.round((state.settings.resolutionScale ?? 1) * 100)}%`;
+    f.refine.checked = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
+    f.showStats.checked = !!state.showDiagnostics;
+    f.stats.textContent = state.showDiagnostics
+      ? `${s.width}x${s.height} native | ${s.quality}\n${s.environment}${s.environmentArea ? ' / ' + s.environmentArea : ''} | lights ${s.pointLights ?? 0}\n${s.drawCalls} draws | ${Math.round(s.triangles)} tris | ${s.fps ?? 0} fps\n${(s.gpuBytes / 1048576).toFixed(1)} MiB tracked | ${s.assetLayers} layers`
+      : (state.enabled ? 'HD active. Settings persist locally.' : 'Classic renderer active.');
   }
   function ensureCanvases() {
     if (state.worldCanvas && state.uiCanvas) return;
@@ -446,10 +524,12 @@ function createAdapter(client) {
     persistSettings();
     applyRendererConfig();
     state.sizeDirty = true;
+    state.staticDirty = true;
     if (state.renderer && state.renderer.status === 'ready') syncCanvasSize();
     state.stats.quality = state.settings.quality;
     state.stats.resolutionScale = state.settings.resolutionScale;
     setStatusText();
+    syncPanel();
     return getConfig();
   }
   function getConfig() {
@@ -516,14 +596,18 @@ function createAdapter(client) {
       const lightKey = `${pos.x}|${pos.z}|${pos.plane}`;
       if (lightKey !== state.lightKey) {
         state.lightKey = lightKey;
-        const lights = lightsNear(pos.x, pos.z, pos.plane);
+        const lights = lightsNear(pos.x, pos.z, pos.plane, { extra: state.objectLights });
         state.renderer.setPointLights(lights);
         state.stats.pointLights = lights.length;
       }
       const revision = world.revision ?? 0;
       if (state.staticDirty || state.lastWorld !== world || state.lastRevision !== revision || state.lastLevel !== maxLevel) {
         const t0 = performance.now();
-        const scene = buildStaticScene(world, pix3d, maxLevel, revision, state.atlas, { locName: state.locTypeClass ? resolveLocName : null });
+        const refineStatic = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
+        const scene = buildStaticScene(world, pix3d, maxLevel, revision, state.atlas, { locName: state.locTypeClass ? resolveLocName : null, refineStatic });
+        state.objectLights = scene.lights ?? [];
+        state.stats.objectLights = state.objectLights.length;
+        state.lightKey = '';
         state.renderer.setScene(scene);
         state.stats.staticMs = performance.now() - t0;
         state.stats.staticMeshes = scene.meshes.length;
@@ -568,6 +652,11 @@ function createAdapter(client) {
       st.assetStatus = state.assetStatus; st.assetLayers = state.assetLayers;
       st.frame++;
       st.lastError = null;
+      if (st.lastFrameAt) {
+        const dt = frameStart - st.lastFrameAt;
+        if (dt > 0) st.fps = Math.round(1000 / dt);
+      }
+      st.lastFrameAt = frameStart;
       if (now - state.lastUiUpdate > 500) {
         state.lastUiUpdate = now;
         setStatusText();
@@ -612,7 +701,8 @@ function createAdapter(client) {
       state.uiScratchCtx.putImageData(state.uiImage, 0, 0);
       const ctx = state.uiCtx;
       ctx.clearRect(0, 0, state.uiCanvas.width, state.uiCanvas.height);
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(state.uiScratch, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 0, 0, state.uiCanvas.width, state.uiCanvas.height);
       state.uiHasContent = true;
     } else if (state.uiHasContent) {

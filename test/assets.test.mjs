@@ -10,7 +10,7 @@ test('imported RLHD asset pack matches its provenance manifest and licence polic
   const manifest = JSON.parse(readFileSync(new URL('../assets/rlhd/manifest.json', import.meta.url), 'utf8'));
   const moduleBytes = readFileSync(new URL('../src/material-assets.mjs', import.meta.url));
   assert.equal(createHash('sha256').update(moduleBytes).digest('hex'), manifest.outputs.moduleSha256);
-  for (const [key, file] of [['environmentModule','src/environment-assets.mjs'],['compatModule','src/compat-assets.mjs'],['compatObjectsModule','src/compat-objects.mjs']]) {
+  for (const [key, file] of [['environmentModule','src/environment-assets.mjs'],['compatModule','src/compat-assets.mjs'],['compatObjectsModule','src/compat-objects.mjs'],['lightModule','src/light-assets.mjs']]) {
     const digest = createHash('sha256').update(readFileSync(new URL(`../${file}`, import.meta.url))).digest('hex');
     assert.equal(digest, manifest.extraOutputs[`${key}Sha256`], `${file} hash`);
   }
