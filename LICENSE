@@ -19,3 +19,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+This license applies to the original rs2b2t-HD source code, shaders, procedural
+textures and documentation authored for this project.
+
+It does not apply to:
+- the in-game screenshots under docs/screenshots/, which contain Jagex Limited
+  game content and are used only for non-commercial project documentation under
+  the Jagex Fan Content Policy (with the required credit wording in NOTICE and
+  README.md); or
+- imported 117HD/RLHD-derived assets, which retain their own source licenses as
+  recorded in assets/rlhd/ and NOTICE.

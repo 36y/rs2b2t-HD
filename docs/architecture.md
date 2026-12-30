@@ -1,5 +1,14 @@
 # Renderer architecture decisions
 
+## Offline sandbox preview
+
+The original synthetic offline fixture rendered by the standalone sandbox (`npm start`); no game account, cache or network is used. This preview is kept in developer documentation rather than the README hero gallery.
+
+![Offline sandbox preview](preview.png)
+
+*Original procedural fixture, offline WebGL 2 sandbox ? not a live game screenshot.*
+
+
 ## Standalone API, not game logic
 
 API v1 takes a complete snapshot with stable mesh IDs and optional revisions. The host owns typed arrays and should treat each submitted revision as immutable. Unchanged meshes retain their GPU buffers; changed or omitted meshes are replaced or freed. The renderer retains the latest snapshot for graphics context restoration. The host is responsible for scheduling renders and deciding when to forward changed geometry.

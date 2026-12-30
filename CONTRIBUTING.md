@@ -72,7 +72,8 @@ npm run smoke
 
 - Original project code is MIT (`LICENSE`). Imported RLHD assets keep their source licenses (CC0-1.0, BSD-2-Clause, Unsplash); notices are in `assets/rlhd/` and policy in `docs/provenance.md`.
 - Any new imported asset must be legally redistributable, documented with source URL/commit, license, attribution and hash/provenance entry, and pass `npm test` (asset manifest/licence policy tests).
-- Do not add Jagex Fan Content derivative works, permission-only artwork, RLHD-project-restricted files, game cache dumps, server data, maps, music, live-client screenshots, or assets without clear redistribution rights.
+- Do not add Jagex Fan Content derivative works, permission-only artwork, RLHD-project-restricted files, game cache dumps, server data, maps, music, or assets without clear redistribution rights.
+- Curated in-game README screenshots under `docs/screenshots/` are the only game-content images permitted; they are non-commercial fan documentation under the Jagex Fan Content Policy, excluded from the MIT license, must carry the exact credit wording in `NOTICE`/README, must hide HUD/chat/account/server details, and must not include restricted assets. Add new captures only when they materially improve documentation and optimise them to WebP under `docs/screenshots/`.
 - Do not add real credentials/tokens/private keys or personal paths; use environment variables or placeholders.
 
 ## Submitting changes

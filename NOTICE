@@ -1,0 +1,19 @@
+# rs2b2t-HD NOTICE
+
+## Original project material
+
+Original source code, shaders, procedural textures, offline fixture, tests, scripts and documentation in this repository are licensed under the MIT License (see `LICENSE`).
+
+## Imported 117HD / RLHD assets
+
+The embedded material pack (`src/material-assets.mjs`) and related generated metadata are derived from 117HD/RLHD commit `7084736a64b3c768eb6e7a3de838623fce6366f6` under the licences recorded in `assets/rlhd/`. See `assets/rlhd/ATTRIBUTION.md`, `assets/rlhd/LICENSE-117HD.txt`, `assets/rlhd/TEXTURE-LICENSES-117HD.txt`, `assets/rlhd/manifest.json` and `docs/provenance.md`. Those assets are not relicensed by the project's MIT License.
+
+## In-game screenshots in `docs/screenshots/`
+
+The screenshots under `docs/screenshots/` contain Old-School RuneScape in-game visual content owned by Jagex Limited. They are included only for non-commercial project documentation under the Jagex Fan Content Policy (v1.4, 29 September 2026), are excluded from the MIT License, and must not be reused commercially or in any way that implies endorsement by Jagex.
+
+Required credit wording:
+
+> Created using intellectual property belonging to Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
+
+The gameplay/client code, game cache, server software and restricted Jagex/RLHD assets are not included in this repository. No Jagex, 117HD or RLHD endorsement is implied.

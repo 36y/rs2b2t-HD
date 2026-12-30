@@ -2,7 +2,9 @@
 
 ## Original project material
 
-The offline fixture, renderer, GLSL, procedural fallback textures (`src/detail-textures.mjs`) and adapter code were written for this project. No RLHD shaders, models, maps, music or game client cache resources are included. The runtime adapter reads the user's running client scene and decoded palette/textures in their browser; validation screenshots containing game-rendered content remain gitignored under `artifacts/`.
+The offline fixture, renderer, GLSL, procedural fallback textures (`src/detail-textures.mjs`), adapter code and documentation were written for this project. No RLHD shaders, models, maps, music or game client cache resources are included. The runtime adapter reads the user's running client scene and decoded palette/textures in their browser; temporary validation screenshots remain gitignored under `artifacts/`.
+
+Curated in-game Classic vs Ultra HD screenshots for the README are published under `docs/screenshots/` as non-commercial fan documentation under the Jagex Fan Content Policy (v1.4, 29 September 2026, https://legal.jagex.com/docs/policies/fan-content-policy). The policy expressly permits screenshots/captures of in-game environments subject to its conditions and requires the credit wording recorded in `NOTICE`, `README.md` and `docs/screenshots/README.md`. These screenshots are excluded from the project's MIT license, remain Jagex Limited property, contain no account credentials/private server/chat data and must not be reused commercially or to imply endorsement.
 
 ## Imported 117HD/RLHD material assets
 
