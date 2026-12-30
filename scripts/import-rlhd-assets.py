@@ -36,6 +36,9 @@ OUTPUT_LICENSE = ROOT / "assets" / "rlhd" / "LICENSE-117HD.txt"
 OUTPUT_TEXTURE_LICENSE = ROOT / "assets" / "rlhd" / "TEXTURE-LICENSES-117HD.txt"
 OUTPUT_ATTRIBUTION = ROOT / "assets" / "rlhd" / "ATTRIBUTION.md"
 OUTPUT_REPORT = ROOT / "docs" / "rlhd-audit.md"
+OUTPUT_ENV_MODULE = ROOT / "src" / "environment-assets.mjs"
+OUTPUT_COMPAT_MODULE = ROOT / "src" / "compat-assets.mjs"
+OUTPUT_COMPAT_AUDIT = ROOT / "assets" / "rlhd" / "compatibility.json"
 
 # Logical layers used by the renderer. Each entry points at an RLHD material.
 # roughness is written into the normal-map alpha channel at decode time.
@@ -72,6 +75,7 @@ LAYERS = [
     ("water_foam", "Shoreline foam", "water_foam", None, 0.25, 0.0, "water"),
     ("lava", "Emissive lava", "hd_lava_1", None, 0.42, 1.4, "emissive"),
     ("wall_stone", "Cut stone wall", "wall_stone", "wall_stone_n", 0.66, 0.0, "stone"),
+    ("rock_smooth", "Natural rock and smooth stone", "rock_1", "rock_1_n", 0.72, 0.0, "stone"),
 ]
 
 LAYER_INDEX = {layer[0]: i for i, layer in enumerate(LAYERS)}
@@ -150,6 +154,7 @@ for _theme in THEMES.values():
         "plaster": LAYER_INDEX["plaster"],
         "roof": LAYER_INDEX["roof_shingles"],
         "glass": LAYER_INDEX["gem"],
+        "rock": LAYER_INDEX["rock_smooth"],
     })
 
 SELECTED_WATER_TYPES = ["WATER", "WATER_DEEP", "SWAMP_WATER", "ICE", "MUDDY_WATER"]
@@ -330,6 +335,84 @@ def git_commit(repo: Path) -> str:
         ).strip()
     except Exception:
         return "unknown"
+
+
+def optional_linear(value):
+    if value is None:
+        return None
+    return hex_or_list_to_linear(value, [0.0, 0.0, 0.0])
+
+
+def prompt_color(value):
+    return optional_linear(value)
+
+
+def parse_aabb(raw):
+    """Normalize RLHD AABB variants to [minX, minZ, maxX, maxZ, minPlane, maxPlane]."""
+    if not isinstance(raw, (list, tuple)):
+        return None
+    v = [int(x) for x in raw]
+    if len(v) == 2:
+        x, z = v
+        return [x, z, x, z, 0, 3]
+    if len(v) == 3:
+        x, z, plane = v
+        return [x, z, x, z, plane, plane]
+    if len(v) == 4:
+        x1, z1, x2, z2 = v
+        return [min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2), 0, 3]
+    if len(v) == 5:
+        x1, z1, x2, z2, plane = v
+        return [min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2), plane, plane]
+    if len(v) >= 6:
+        x1, z1, p1, x2, z2, p2 = v[:6]
+        return [min(x1, x2), min(z1, z2), max(x1, x2), max(z1, z2), min(p1, p2), max(p1, p2)]
+    return None
+
+
+def semantic_material(name):
+    n = (name or "").upper()
+    if any(w in n for w in ("LEAF", "LEAVES", "FOLIAGE", "LEAFY")):
+        return "foliage"
+    if "BARK" in n:
+        return "bark"
+    if any(w in n for w in ("WOOD", "PLANK", "TIMBER", "CRATE")):
+        return "wood"
+    if any(w in n for w in ("METAL", "IRON", "STEEL", "BRONZE", "GOLD", "COPPER", "MITHRIL",
+                            "ADAMANT", "RUNE", "SILVER", "BRASS", "CHAIN", "PLATE")):
+        return "metal"
+    if any(w in n for w in ("ROOF", "SHINGLE", "THATCH", "HAY")):
+        return "roof"
+    if any(w in n for w in ("BRICK", "STONE", "ROCK", "MARBLE", "GRANITE", "SLATE", "CONCRETE",
+                            "WALL", "COBBLE")):
+        return "stone"
+    if any(w in n for w in ("PLASTER", "WATTLE", "STUCCO")):
+        return "plaster"
+    if any(w in n for w in ("FABRIC", "CLOTH", "CARPET", "LINEN", "SILK", "WOOL", "CANVAS", "RUG")):
+        return "fabric"
+    if any(w in n for w in ("LEATHER", "FUR", "HIDE", "SUEDE")):
+        return "leather"
+    if any(w in n for w in ("GLASS", "GEM", "CRYSTAL")):
+        return "glass"
+    if any(w in n for w in ("WATER", "LAVA", "MAGMA")):
+        return "water"
+    return None
+
+
+def normalize_name(name):
+    return re.sub(r"[^a-z0-9]+", "_", (name or "").lower()).strip("_")
+
+
+def area_theme(name):
+    n = (name or "").upper()
+    if any(w in n for w in ("DESERT", "KHARID", "ALUFT", "SOPHANEM", "BANDIT_CAMP")):
+        return "desert"
+    if any(w in n for w in ("SWAMP", "BOG", "MARSH")):
+        return "swamp"
+    if any(w in n for w in ("WILDERNESS", "FREMENNIK", "RELLEKKA", "TROLLWEISS", "GOD_WARS",
+                            "LUNAR", "SNOW", "FROZEN", "ICE")):
+        return "north"
+    return None
 
 
 def main() -> None:
@@ -560,20 +643,139 @@ def main() -> None:
             "normalMap": merged.get("normalMap", "WATER_NORMAL_MAP_1"),
         }
 
-    # Convert selected environments for reference and future regional overrides.
-    env_by_area = {e.get("area"): e for e in environments if e.get("area")}
+    # Convert all area environments (prefer unconditional entries when duplicates exist).
+    def env_score(e):
+        score = sum(4 for k in ("ambientColor", "directionalColor", "fogColor", "fogDepth", "shadowAngles") if k in e)
+        if "sky" in e:
+            score += 2
+        for k in ("condition", "varbitCondition", "varpCondition", "isPohTheme", "isLegacyTob", "key"):
+            if k in e:
+                score -= 8
+        if e.get("description"):
+            score -= 1
+        return score
+
+    env_entries = []
+    for order, e in enumerate(environments):
+        area = e.get("area")
+        if not area:
+            continue
+        env_entries.append((env_score(e), -order, area, e))
+    env_entries.sort(reverse=True)
+    selected_env = {}
+    for _score, _order, area, e in env_entries:
+        if area not in selected_env:
+            selected_env[area] = e
     converted_env = {}
-    for name in SELECTED_ENVIRONMENTS:
-        e = env_by_area.get(name, {})
-        converted_env[name] = {
-            "source": name,
-            "ambientColor": hex_or_list_to_linear(e.get("ambientColor"), [1, 1, 1]),
-            "ambientStrength": float(e.get("ambientStrength", e.get("directionalStrength", 1.0))),
-            "directionalColor": hex_or_list_to_linear(e.get("directionalColor"), [1, 1, 1]),
-            "directionalStrength": float(e.get("directionalStrength", 0.25)),
-            "fogColor": hex_or_list_to_linear(e.get("fogColor"), [0, 0, 0]),
-            "fogDepth": float(e.get("fogDepth", 25.0)),
-        }
+    for area, e in sorted(selected_env.items()):
+        prof = {"source": area}
+        for key in ("ambientColor", "directionalColor", "fogColor", "waterColor", "underglowColor",
+                    "waterCausticsColor"):
+            if key in e:
+                prof[key] = optional_linear(e.get(key))
+        for key in ("ambientStrength", "directionalStrength", "fogDepth", "groundFogStart",
+                    "groundFogEnd", "groundFogOpacity", "windAngle", "windSpeed", "windStrength"):
+            if key in e:
+                prof[key] = float(e.get(key))
+        if "shadowAngles" in e:
+            prof["shadowAngles"] = [int(x) for x in e["shadowAngles"][:2]]
+        if "sky" in e and isinstance(e["sky"], dict):
+            prof["sky"] = e["sky"]
+        converted_env[area] = prof
+
+    env_areas = []
+    for a in areas:
+        name = a.get("name")
+        if name not in converted_env:
+            continue
+        boxes = []
+        for raw in a.get("aabbs") or []:
+            box = parse_aabb(raw)
+            if box is not None:
+                boxes.append(box)
+        if boxes:
+            env_areas.append({
+                "name": name,
+                "theme": area_theme(name),
+                "boxes": boxes,
+            })
+    mapped_env_names = {a["name"] for a in env_areas}
+    env_without_boxes = sorted(set(converted_env) - mapped_env_names)
+
+    def convert_sky(sky):
+        out = {k: v for k, v in sky.items() if k not in ("profile", "customGradient")}
+        for key in ("nightAmbientColor", "moonDiskColor", "nightHorizonColor", "moonDirectionalColor"):
+            if key in out:
+                out[key] = optional_linear(out[key])
+        for key in ("moonAngles", "sunAngles"):
+            if key in out and isinstance(out[key], list):
+                out[key] = [float(x) for x in out[key][:2]]
+        if isinstance(sky.get("profile"), dict):
+            profile = {}
+            for band, stops in sky["profile"].items():
+                if not isinstance(stops, list):
+                    continue
+                converted_stops = []
+                for stop in stops:
+                    if isinstance(stop, dict) and "color" in stop:
+                        converted_stops.append({
+                            "altitude": float(stop.get("altitude", 0)),
+                            "color": optional_linear(stop["color"]),
+                        })
+                profile[band] = converted_stops
+            out["profile"] = profile
+        return out
+
+    converted_skies = {s.get("name"): convert_sky(s) for s in sky_presets if s.get("name")}
+
+    # Cross-revision compatibility data: semantic material map + name-indexed model overrides.
+    semantic_materials = {}
+    for name in material_names:
+        mapped = semantic_material(name)
+        if mapped:
+            semantic_materials[name] = mapped
+
+    def merge_override(mapping, name, entry):
+        key = normalize_name(name)
+        if not key:
+            return
+        existing = mapping.setdefault(key, {
+            "baseMaterial": None,
+            "material": None,
+            "hideVanillaShadows": False,
+            "flatNormals": False,
+            "description": "",
+        })
+        if entry.get("baseMaterial"):
+            existing["baseMaterial"] = entry["baseMaterial"]
+            mapped = semantic_material(entry["baseMaterial"])
+            if mapped:
+                existing["material"] = mapped
+        if entry.get("hideVanillaShadows"):
+            existing["hideVanillaShadows"] = True
+        if entry.get("flatNormals"):
+            existing["flatNormals"] = True
+        existing["description"] = entry.get("description") or existing["description"]
+
+    npc_overrides = {}
+    object_overrides_audit = {}
+    for entry in model_overrides:
+        for n in entry.get("npcIds") or []:
+            merge_override(npc_overrides, n, entry)
+        for n in entry.get("objectIds") or []:
+            merge_override(object_overrides_audit, n, entry)
+    npc_overrides = dict(sorted(npc_overrides.items()))
+    object_overrides_audit = dict(sorted(object_overrides_audit.items()))
+    compat_counts = {
+        "materialNamesSemantic": len(semantic_materials),
+        "npcOverrideNames": len(npc_overrides),
+        "npcOverrideSemanticMaterials": sum(1 for o in npc_overrides.values() if o.get("material")),
+        "objectOverrideNames": len(object_overrides_audit),
+        "objectOverrideSemanticMaterials": sum(1 for o in object_overrides_audit.values() if o.get("material")),
+        "environmentAreasMapped": len(env_areas),
+        "environmentAreasUnmapped": len(env_without_boxes),
+        "skyPresetsConverted": len(converted_skies),
+    }
 
     # Emit module.
     encoded_textures = {
@@ -600,6 +802,65 @@ def main() -> None:
     ]
     OUTPUT_MODULE.write_text("\n".join(module_lines), encoding="utf-8")
 
+    env_module_data = {
+        "version": 1,
+        "source": module_data["source"],
+        "environments": converted_env,
+        "areas": env_areas,
+        "skies": converted_skies,
+        "water": converted_water,
+    }
+    OUTPUT_ENV_MODULE.write_text(
+        "// Generated by scripts/import-rlhd-assets.py. Do not edit by hand.\n"
+        "// Licensed RLHD environment metadata; see assets/rlhd/ATTRIBUTION.md.\n"
+        "export const RLHD_ENVIRONMENT_LIBRARY = "
+        + json.dumps(env_module_data, separators=(",", ":"), ensure_ascii=True)
+        + ";\nexport default RLHD_ENVIRONMENT_LIBRARY;\n",
+        encoding="utf-8",
+    )
+
+    compat_module_data = {
+        "version": 1,
+        "source": module_data["source"],
+        "semanticMaterials": semantic_materials,
+        "npcOverrides": npc_overrides,
+    }
+    OUTPUT_COMPAT_MODULE.write_text(
+        "// Generated by scripts/import-rlhd-assets.py. Do not edit by hand.\n"
+        "// Cross-revision name/semantic compatibility data derived from RLHD metadata.\n"
+        "export const RLHD_COMPAT = "
+        + json.dumps(compat_module_data, separators=(",", ":"), ensure_ascii=True)
+        + ";\nexport default RLHD_COMPAT;\n",
+        encoding="utf-8",
+    )
+    ground_materials_semantic = [
+        {"name": g.get("name"), "materials": g.get("materials", []),
+         "semantic": sorted({m for mat in g.get("materials", []) if (m := semantic_material(mat))})}
+        for g in ground_materials if g.get("name")
+    ]
+    OUTPUT_COMPAT_AUDIT.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_COMPAT_AUDIT.write_text(json.dumps({
+        "source": module_data["source"],
+        "counts": compat_counts,
+        "modelGroupSemanticMaterials": {
+            "npc": {k: v.get("material") for k, v in npc_overrides.items() if v.get("material")},
+            "objectCount": sum(1 for v in object_overrides_audit.values() if v.get("material")),
+        },
+        "npcOverrides": npc_overrides,
+        "objectOverrides": {
+            k: [v["material"], (1 if v.get("hideVanillaShadows") else 0) | (2 if v.get("flatNormals") else 0)]
+            for k, v in object_overrides_audit.items()
+            if v.get("material") or v.get("hideVanillaShadows") or v.get("flatNormals")
+        },
+        "groundMaterials": ground_materials_semantic,
+        "semanticMaterials": semantic_materials,
+        "notes": [
+            "Name matches are normalized (lowercase alphanumeric tokens) and must still be verified per asset.",
+            "Object overrides are kept for offline cross-revision matching; runtime loc name lookup is not yet wired.",
+            "Numeric modern OSRS IDs in RLHD are never assumed to match revision-289 IDs.",
+        ],
+    }, indent=2) + "\n", encoding="utf-8")
+
     # Manifest and audit artefacts.
     integrated_counts = {
         "logicalLayers": len(layers_meta),
@@ -611,6 +872,11 @@ def main() -> None:
         "waterTypes": len(converted_water),
         "environments": len(converted_env),
         "materials": len(converted_materials),
+        "environmentAreasMapped": len(env_areas),
+        "environmentProfilesConverted": len(converted_env),
+        "skyPresetsConverted": len(converted_skies),
+        "semanticMaterialNames": len(semantic_materials),
+        "npcModelOverridesIndexed": len(npc_overrides),
     }
     manifest = {
         "generator": "scripts/import-rlhd-assets.py",
@@ -628,6 +894,14 @@ def main() -> None:
         },
         "inventoryCounts": counts,
         "integratedCounts": integrated_counts,
+        "compatibility": compat_counts,
+        "extraOutputs": {
+            "environmentModule": "src/environment-assets.mjs",
+            "environmentModuleSha256": sha256_file(OUTPUT_ENV_MODULE),
+            "compatModule": "src/compat-assets.mjs",
+            "compatModuleSha256": sha256_file(OUTPUT_COMPAT_MODULE),
+            "compatAudit": "assets/rlhd/compatibility.json",
+        },
         "layers": layers_meta,
         "provenance": provenance,
     }
@@ -757,14 +1031,20 @@ def main() -> None:
         "  The raw ID-keyed table is retained in the inventory for a later ID-compatibility pass.",
         "- **Water types**: directly adaptable. Selected water definitions are converted to linear shader colours",
         "  and drive Fresnel, specular, normal strength, opacity and duration per regional theme.",
-        "- **Environments**: colour/fog values are convertible, but RLHD areas are modern named AABBs; revision-289",
-        "  uses coordinate-based regional profiles. Converted values are embedded for reference and future overrides.",
-        "- **Model overrides / lights / gamevals**: modern OSRS NPC/object names and IDs do not match revision-289",
-        "  model IDs or loc definitions. They cannot be applied directly. The asset pack exposes material and theme",
-        "  metadata so model-enhancement plumbing can use stable semantic/material keys, and a later adapter can add",
-        "  explicit rev-289 model-ID overrides after mapping by local cache definitions.",
-        "- **Skies**: RLHD sky gradients are keyframe-driven and can be imported later; the current analytic sky remains",
-        "  the fallback until the native-resolution and lighting pass.",
+        "- **Environments**: world-coordinate AABBs are compatible for unchanged map regions. The importer converts",
+        f"  all {len(converted_env)} area profiles and {len(env_areas)} area boxes for coordinate/plane lookup; profiles",
+        "  without boxes are retained as metadata for later semantic/manual mapping. Lighting values are normalized to",
+        "  the renderer's ambient/directional model rather than copied with unknown exposure/strength units.",
+        "- **Model overrides / lights / gamevals**: modern OSRS numeric IDs are never treated as revision-289 IDs.",
+        f"  The compatibility index maps {len(semantic_materials)} RLHD material names to semantic categories and indexes",
+        f"  {len(npc_overrides)} NPC override names for exact normalized-name lookup; {len(object_overrides_audit)} object",
+        "  override names are exported for offline/fingerprint matching. Point lights and gamevals remain inventory only",
+        "  until object/NPC IDs are mapped with verified confidence.",
+        "- **Skies**: all 9 preset profiles/gradients are converted to linear gradients in `src/environment-assets.mjs`;",
+        "  the renderer keeps its analytic horizon/zenith fallback until a day/time sky controller is selected.",
+        "- **Compatibility mapping**: `src/compat.mjs` provides normalized-name similarity, geometry fingerprint scoring",
+        "  (vertex/face counts, bounds/proportions), semantic material mapping, confidence thresholds and manual",
+        "  overrides. No numerical-ID mapping is assumed.",
         "",
         "## Integrated assets",
         "",
@@ -776,7 +1056,11 @@ def main() -> None:
         f"| Derived normal maps | {integrated_counts['derivedNormalMaps']} |",
         f"| Regional themes | {integrated_counts['themes']} |",
         f"| Converted water types | {integrated_counts['waterTypes']} |",
-        f"| Converted environment references | {integrated_counts['environments']} |",
+        f"| Converted environment profiles | {integrated_counts['environmentProfilesConverted']} |",
+        f"| Coordinate-mapped environment areas | {integrated_counts['environmentAreasMapped']} |",
+        f"| Converted sky presets | {integrated_counts['skyPresetsConverted']} |",
+        f"| Semantic RLHD material names | {integrated_counts['semanticMaterialNames']} |",
+        f"| Indexed NPC model overrides | {integrated_counts['npcModelOverridesIndexed']} |",
         f"| Converted material definitions | {integrated_counts['materials']} |",
         "",
         "The browser decodes the embedded payloads asynchronously in `src/material-library.mjs`; the renderer",

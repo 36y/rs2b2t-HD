@@ -11,7 +11,7 @@ test('imported RLHD asset pack matches its provenance manifest and licence polic
   const moduleBytes = readFileSync(new URL('../src/material-assets.mjs', import.meta.url));
   assert.equal(createHash('sha256').update(moduleBytes).digest('hex'), manifest.outputs.moduleSha256);
   assert.equal(RLHD_ASSET_LIBRARY.layers.length, manifest.integratedCounts.logicalLayers);
-  assert.equal(RLHD_ASSET_LIBRARY.layers.length, 31);
+  assert.equal(RLHD_ASSET_LIBRARY.layers.length, 32);
   assert.equal(RLHD_ASSET_LIBRARY.textureSize, 256);
   assert.equal(Object.keys(RLHD_ASSET_LIBRARY.themes).length, 4);
   assert.equal(manifest.integratedCounts.themes, 4);
@@ -27,13 +27,13 @@ test('imported RLHD asset pack matches its provenance manifest and licence polic
 
 test('material library decodes embedded layers, roughness and theme indices', async () => {
   const summary = materialLibrarySummary();
-  assert.equal(summary.layers.length, 31);
+  assert.equal(summary.layers.length, 32);
   assert.deepEqual(Object.keys(summary.themes), ['temperate', 'desert', 'swamp', 'north']);
   for (const theme of Object.values(summary.themes)) {
     for (const material of MATERIALS) {
       if (material === 'plain' || material === 'terrain' || material === 'water') continue;
       assert.ok(Number.isInteger(theme.materials[material]), `${material} layer missing`);
-      assert.ok(theme.materials[material] >= 0 && theme.materials[material] < 31);
+      assert.ok(theme.materials[material] >= 0 && theme.materials[material] < 32);
     }
   }
   resetMaterialLibraryCache();
@@ -43,13 +43,13 @@ test('material library decodes embedded layers, roughness and theme indices', as
     data.fill(128);
     return data;
   } });
-  assert.equal(library.layers, 31);
-  assert.equal(library.albedo.length, 31 * 256 * 256 * 4);
+  assert.equal(library.layers, 32);
+  assert.equal(library.albedo.length, 32 * 256 * 256 * 4);
   assert.equal(library.normal.length, library.albedo.length);
   const rock = library.indices.wall_stone;
   assert.equal(library.normal[(rock * 256 * 256 + 17) * 4 + 3], Math.round(library.layerMeta[rock].roughness * 255));
   assert.ok(Math.abs(library.avgLuma[rock] - library.layerMeta[rock].avgLuma) < 1e-5);
-  assert.equal(MATERIAL_LIBRARY.layers.length, 31);
+  assert.equal(MATERIAL_LIBRARY.layers.length, 32);
   assert.equal(await loadMaterialLibrary(), library);
   resetMaterialLibraryCache();
 });

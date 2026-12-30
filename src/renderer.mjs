@@ -734,7 +734,7 @@ export class HdRenderer {
     gl.uniform1i(u.uAssetLibrary,lib?1:0);
     gl.uniform4iv(u.uTerrainLayers,new Int32Array([0,1,2,3]));
     gl.uniform4iv(u.uTerrainCounts,new Int32Array([1,1,1,1]));
-    gl.uniform1iv(u['uModelLayers[0]'],new Int32Array([-1,-1,2,3,4,-1,6,7,8,9,10,11,12]));
+    gl.uniform1iv(u['uModelLayers[0]'],new Int32Array([-1,-1,2,3,4,-1,6,7,8,9,10,11,12,-1]));
     gl.uniform3f(u.uWaterSurface,0.045,0.18,0.205);
     gl.uniform3f(u.uWaterDepthColor,0.006,0.036,0.064);
     gl.uniform3f(u.uWaterFoamColor,0.86,0.92,0.94);
@@ -763,7 +763,7 @@ export class HdRenderer {
         const layers=new Int32Array([-1,-1,m.stone??lib.indices?.wall_stone??2,m.wood??lib.indices?.wood_grain??3,
           m.foliage??lib.indices?.leaves??4,-1,m.metal??lib.indices?.metal??6,m.bark??lib.indices?.bark??7,
           m.fabric??lib.indices?.fabric??8,m.leather??lib.indices?.fur??9,m.plaster??lib.indices?.plaster??10,
-          m.roof??lib.indices?.roof_shingles??11,m.glass??lib.indices?.gem??12]);
+          m.roof??lib.indices?.roof_shingles??11,m.glass??lib.indices?.gem??12,m.rock??lib.indices?.rock_smooth??13]);
         gl.uniform1iv(u['uModelLayers[0]'],layers);
       }
       const water=lib.water?.[theme?.water??'WATER']??lib.water?.WATER;

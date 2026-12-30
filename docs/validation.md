@@ -46,8 +46,8 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 
 ## RLHD asset-first / native-resolution pass (2026-12-30)
 
-- `npm test`: 20/20 passed, including `test/assets.test.mjs` (module hash matches provenance manifest, licence allowlist excludes Fan Content/permission-only/project-only assets, all 31 layers decode with roughness and four themes map every material to a valid layer).
+- `npm test`: 30/30 passed (after HD-6 additions), including `test/assets.test.mjs` (module hash matches provenance manifest, licence allowlist excludes Fan Content/permission-only/project-only assets, all 32 layers decode with roughness and four themes map every material to a valid layer).
 - `npm run check` and `npm run smoke` passed (`glError: 0`).
-- Reproduced `python scripts/import-rlhd-assets.py <RLHD checkout>`; regenerated 31 layers / 62 payloads from 52 licensed source files with attribution/notices.
-- Local-engine native captures at 1920x1253 backing: assets ready, 31 layers, 0 page errors; inspected Lumbridge castle/river/swamp, Varrock, Falador, Al Kharid and closeups. Grass color balance, environment classification (Tutorial Island/Draynor) and GPU memory variance (155-326 MiB) remain follow-ups; UI is still classic-resolution.
+- Reproduced `python scripts/import-rlhd-assets.py <RLHD checkout>`; regenerated 32 layers / 64 payloads from 54 licensed source files with attribution/notices.
+- Local-engine native captures at 1920x1253 backing: assets ready, 32 layers, 0 page errors; inspected Lumbridge castle/river/swamp, Varrock, Falador, Al Kharid and closeups. Grass color balance, environment classification (Tutorial Island/Draynor) and GPU memory variance (155-326 MiB) remain follow-ups; UI is still classic-resolution.
 

@@ -48,27 +48,37 @@ Excluded non-redistributable counts: jagex-fan-content=31, permission-required=1
   The raw ID-keyed table is retained in the inventory for a later ID-compatibility pass.
 - **Water types**: directly adaptable. Selected water definitions are converted to linear shader colours
   and drive Fresnel, specular, normal strength, opacity and duration per regional theme.
-- **Environments**: colour/fog values are convertible, but RLHD areas are modern named AABBs; revision-289
-  uses coordinate-based regional profiles. Converted values are embedded for reference and future overrides.
-- **Model overrides / lights / gamevals**: modern OSRS NPC/object names and IDs do not match revision-289
-  model IDs or loc definitions. They cannot be applied directly. The asset pack exposes material and theme
-  metadata so model-enhancement plumbing can use stable semantic/material keys, and a later adapter can add
-  explicit rev-289 model-ID overrides after mapping by local cache definitions.
-- **Skies**: RLHD sky gradients are keyframe-driven and can be imported later; the current analytic sky remains
-  the fallback until the native-resolution and lighting pass.
+- **Environments**: world-coordinate AABBs are compatible for unchanged map regions. The importer converts
+  all 225 area profiles and 123 area boxes for coordinate/plane lookup; profiles
+  without boxes are retained as metadata for later semantic/manual mapping. Lighting values are normalized to
+  the renderer's ambient/directional model rather than copied with unknown exposure/strength units.
+- **Model overrides / lights / gamevals**: modern OSRS numeric IDs are never treated as revision-289 IDs.
+  The compatibility index maps 409 RLHD material names to semantic categories and indexes
+  1229 NPC override names for exact normalized-name lookup; 27458 object
+  override names are exported for offline/fingerprint matching. Point lights and gamevals remain inventory only
+  until object/NPC IDs are mapped with verified confidence.
+- **Skies**: all 9 preset profiles/gradients are converted to linear gradients in `src/environment-assets.mjs`;
+  the renderer keeps its analytic horizon/zenith fallback until a day/time sky controller is selected.
+- **Compatibility mapping**: `src/compat.mjs` provides normalized-name similarity, geometry fingerprint scoring
+  (vertex/face counts, bounds/proportions), semantic material mapping, confidence thresholds and manual
+  overrides. No numerical-ID mapping is assumed.
 
 ## Integrated assets
 
 | Metric | Count |
 |---|---|
-| Logical material layers | 31 |
-| Embedded texture payloads | 62 |
-| Distinct RLHD source texture files used | 52 |
+| Logical material layers | 32 |
+| Embedded texture payloads | 64 |
+| Distinct RLHD source texture files used | 54 |
 | Derived normal maps | 8 |
 | Regional themes | 4 |
 | Converted water types | 5 |
-| Converted environment references | 5 |
-| Converted material definitions | 29 |
+| Converted environment profiles | 225 |
+| Coordinate-mapped environment areas | 123 |
+| Converted sky presets | 9 |
+| Semantic RLHD material names | 409 |
+| Indexed NPC model overrides | 1229 |
+| Converted material definitions | 30 |
 
 The browser decodes the embedded payloads asynchronously in `src/material-library.mjs`; the renderer
 falls back to its original procedural detail arrays until the asset library is ready.

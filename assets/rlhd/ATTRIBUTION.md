@@ -74,6 +74,8 @@ Selected asset sources and their licences:
 | lava | hd_lava_1.jpg | derived | Derived from the selected redistributable albedo by this project. |
 | wall_stone | wall_stone.jpg | CC0-1.0 | RLHD texture licence notice; upstream CC0 sources include ambientCG, 3dtextures.me, TextureCan, OpenGameArt and CC0-Textures. |
 | wall_stone | wall_stone_n.png | CC0-1.0 | RLHD texture licence notice; upstream CC0 sources include ambientCG, 3dtextures.me, TextureCan, OpenGameArt and CC0-Textures. |
+| rock_smooth | rock_1.jpg | BSD-2-Clause | RLHD/contributors, BSD-2-Clause. |
+| rock_smooth | rock_1_n.png | BSD-2-Clause | RLHD/contributors, BSD-2-Clause. |
 
 Excluded asset families (not redistributed):
 - Jagex derivative works under the Jagex Fan Content Policy (for example HD_BRICK*, MARBLE_4*, WINTER/AUTUMN leaves, FORTIS_ROADS, HD_IRON_BARS, HD_ROOF_BRICK_TILE, HD_SAND_BRICK, HD_STONE_PATTERN*).

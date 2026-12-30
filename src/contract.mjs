@@ -14,7 +14,7 @@ export const API_VERSION = 1;
 
 export const MATERIALS = Object.freeze([
     'plain', 'terrain', 'stone', 'wood', 'foliage', 'water', 'metal',
-    'bark', 'fabric', 'leather', 'plaster', 'roof', 'glass',
+    'bark', 'fabric', 'leather', 'plaster', 'roof', 'glass', 'rock',
 ]);
 
 /** Conservative per-instance ceilings; not a guarantee of GPU capacity. */
@@ -44,7 +44,7 @@ export const QUALITY_PRESETS = Object.freeze({
     low: preset('low', false, 512, 48, 0, 0.6, 85, 30, false, false, false, false, 1),
     medium: preset('medium', true, 1024, 80, 1, 0.8, 120, 60, true, true, true, false, 1),
     high: preset('high', true, 2048, 125, 1, 1, 200, 60, true, true, true, true, 2),
-    ultra: preset('ultra', true, 4096, 160, 2, 1, 250, 60, true, true, true, true, 3),
+    ultra: preset('ultra', true, 2048, 160, 2, 1, 250, 60, true, true, true, true, 3),
 });
 
 const ARTISTIC_DEFAULTS = Object.freeze({

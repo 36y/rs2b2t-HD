@@ -8,6 +8,7 @@ import {
   buildStaticScene, buildDynamicMeshes, createDynamicCache,
 } from './collector.mjs';
 import { loadMaterialLibrary } from '../material-library.mjs';
+import { resolveEnvironment, buildEnvironmentConfig } from '../environment-library.mjs';
 
 const adapters = new WeakMap();
 const STORAGE_KEY = 'rs2b2t-hd';
@@ -40,7 +41,7 @@ const QUALITY_CONFIGS = {
   },
   ultra: {
     quality: 'ultra', shadows: true, fog: true, materials: true, water: true,
-    bloom: true, ssao: true, shadowResolution: 4096, shadowDistance: 32,
+    bloom: true, ssao: true, shadowResolution: 2048, shadowDistance: 32,
     shadowKernel: 2, shadowCascades: 3, renderScale: 1,
     maxDrawDistance: 55, fpsLimit: 60, fogDensity: 0.006,
     exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
@@ -86,15 +87,14 @@ function normalizeQuality(value) {
   return QUALITY_LEVELS.includes(q) ? q : null;
 }
 
-function chooseEnvironment(client) {
-  const p = client.localPlayer;
-  if (!p) return 'temperate';
-  const x = (p.x >> 7) + (client.mapBuildBaseX | 0);
-  const z = (p.z >> 7) + (client.mapBuildBaseZ | 0);
-  if (x >= 3250 && z >= 3000 && z <= 3320) return 'desert';
-  if (x < 3195 && z >= 3000 && z < 3260) return 'swamp';
-  if (z >= 3460) return 'north';
-  return 'temperate';
+function playerPosition(client) {
+  const p = client?.localPlayer;
+  if (!p) return { x: 0, z: 0, plane: 0 };
+  return {
+    x: (p.x >> 7) + (client.mapBuildBaseX | 0),
+    z: (p.z >> 7) + (client.mapBuildBaseZ | 0),
+    plane: client.minusedlevel | 0,
+  };
 }
 
 function injectStyle() {
@@ -188,7 +188,7 @@ function createAdapter(client) {
       drawCalls: 0, shadowDrawCalls: 0, triangles: 0, visibleMeshes: 0,
       cpuMs: 0, frameMs: 0, gpuBytes: 0, meshCount: 0,
       staticMs: 0, dynamicMs: 0, staticMeshes: 0, dynamicMeshes: 0,
-      frame: 0, lastError: null, environment: 'temperate',
+      frame: 0, lastError: null, environment: 'temperate', environmentArea: null,
       quality: settings.quality, resolutionScale: settings.resolutionScale,
       width: 0, height: 0, pixelRatio: 1, assetStatus: 'loading', assetLayers: 0,
       uiMs: 0,
@@ -196,6 +196,9 @@ function createAdapter(client) {
     ui: null,
     lastUiUpdate: 0,
     environment: null,
+    environmentProfile: null,
+    environmentArea: null,
+    environmentKey: '',
   };
 
   if (!state.library) {
@@ -228,9 +231,14 @@ function createAdapter(client) {
   }
   function buildRendererOptions() {
     const q = state.settings.quality;
+    const theme = state.environment ?? 'temperate';
+    const base = ENVIRONMENTS[theme] ?? ENVIRONMENTS.temperate;
+    const env = state.environmentProfile
+      ? buildEnvironmentConfig(state.environmentProfile, base, theme)
+      : base;
     return {
       ...QUALITY_CONFIGS[q],
-      ...(ENVIRONMENTS[state.environment ?? 'temperate'] ?? ENVIRONMENTS.temperate),
+      ...env,
       ...state.settings.overrides,
     };
   }
@@ -443,6 +451,7 @@ function createAdapter(client) {
       renderer: r ? { ...r.config } : buildRendererOptions(),
       resolution: { width: state.stats.width, height: state.stats.height, pixelRatio: state.stats.pixelRatio },
       assetLibrary: { status: state.assetStatus, layers: state.assetLayers },
+      environment: { theme: state.environment, area: state.environmentArea },
     };
   }
 
@@ -465,10 +474,16 @@ function createAdapter(client) {
         state.paletteSource = pix3d.texPal;
         state.staticDirty = true;
       }
-      const envName = chooseEnvironment(state.client);
-      if (envName !== state.environment) {
-        state.environment = envName;
-        state.stats.environment = envName;
+      const pos = playerPosition(state.client);
+      const env = resolveEnvironment(pos.x, pos.z, pos.plane);
+      const envKey = `${env.theme}|${env.area ?? ''}`;
+      if (envKey !== state.environmentKey) {
+        state.environmentKey = envKey;
+        state.environment = env.theme;
+        state.environmentProfile = env.profile;
+        state.environmentArea = env.area;
+        state.stats.environment = env.theme;
+        state.stats.environmentArea = env.area;
         try { applyRendererConfig(); } catch {}
       }
       const revision = world.revision ?? 0;
@@ -620,3 +635,4 @@ export function attachHdAdapter(client) {
 export function getHdAdapter(client) {
   return adapters.get(client) ?? null;
 }
+

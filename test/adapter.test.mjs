@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clientCamera } from '../src/rs2b0t/camera.mjs';
-import { textureMaterial } from '../src/rs2b0t/collector.mjs';
+import { textureMaterial, inferStaticMaterial, inferDynamicMaterial } from '../src/rs2b0t/collector.mjs';
 
 const pix3d = {
   sinTable: Int32Array.from({ length: 2048 }, (_, i) => Math.trunc(Math.sin(i * 0.0030679615757712823) * 65536)),
@@ -32,3 +32,18 @@ test('client texture ids map to renderer materials', () => {
   assert.equal(textureMaterial(49), 'plain');
   assert.equal(textureMaterial(999), 'plain');
 });
+
+test('static world and dynamic actor color inference stay conservative', () => {
+  assert.equal(inferStaticMaterial([0.65, 0.65, 0.65]), 'plaster');
+  assert.equal(inferStaticMaterial([0.08, 0.08, 0.08]), 'rock');
+  assert.equal(inferStaticMaterial([0.25, 0.12, 0.03]), 'wood');
+  assert.equal(inferStaticMaterial([0.05, 0.3, 0.04]), 'foliage');
+  assert.equal(inferDynamicMaterial([0.02, 0.05, 0.5]), 'fabric');
+  assert.equal(inferDynamicMaterial([0.02, 0.35, 0.02]), 'fabric');
+  assert.equal(inferDynamicMaterial([0.5, 0.04, 0.03]), 'fabric');
+  assert.equal(inferDynamicMaterial([0.07, 0.02, 0.005]), 'leather');
+  assert.equal(inferDynamicMaterial([0.55, 0.3, 0.18]), 'plain');
+  assert.equal(inferDynamicMaterial([0.3, 0.28, 0.02]), 'plain');
+  assert.equal(inferDynamicMaterial([0.7, 0.45, 0.01]), 'plain');
+});
+

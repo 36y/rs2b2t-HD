@@ -83,7 +83,7 @@ uniform float uDetailAvgLuma[32];
 uniform int uAssetLibrary;
 uniform ivec4 uTerrainLayers;
 uniform ivec4 uTerrainCounts;
-uniform int uModelLayers[13];
+uniform int uModelLayers[14];
 uniform vec3 uWaterSurface;
 uniform vec3 uWaterDepthColor;
 uniform vec3 uWaterFoamColor;

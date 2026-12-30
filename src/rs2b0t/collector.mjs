@@ -1,6 +1,7 @@
 // Extracts the client's loaded scene into renderer meshes without retaining
 // client-owned arrays. Client units are 128 per tile; renderer Y is negated.
 import { atlasUv, ATLAS_ID } from './textures.mjs';
+import { resolveModelOverride } from '../compat.mjs';
 
 const TILE = 128;
 const CHUNK = 26;
@@ -42,7 +43,7 @@ function paletteColor(pix3d, hsl) {
   const rgb = (pix3d.colourTable?.[hsl & 0xffff] ?? 0);
   return [linearLut[(rgb >> 16) & 255], linearLut[(rgb >> 8) & 255], linearLut[rgb & 255]];
 }
-function inferStaticMaterial(col) {
+export function inferStaticMaterial(col) {
   if (!col) return 'plain';
   const srgb = col.map((v) => {
     const x = clamp01(v);
@@ -54,7 +55,26 @@ function inferStaticMaterial(col) {
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   if (sat > 0.2 && g > r * 1.08 && g > b * 1.15) return 'foliage';
   if (sat > 0.22 && r > g * 1.12 && g > b * 1.08 && r > 0.2) return 'wood';
-  if (sat < 0.14) return lum >= 0.78 ? 'plaster' : 'stone';
+  if (sat < 0.14) return lum >= 0.78 ? 'plaster' : 'rock';
+  return 'plain';
+}
+export function inferDynamicMaterial(col) {
+  if (!col) return 'plain';
+  const srgb = col.map((v) => {
+    const x = clamp01(v);
+    return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+  });
+  const [r, g, b] = srgb;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const sat = (max - min) / (max + 1e-5);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum < 0.34 && sat > 0.24 && r > g * 1.06 && g > b * 1.08 && r < g * 2.6) return 'leather';
+  if (sat > 0.28) {
+    if (r > g * 1.9 && r > b * 1.9) return 'fabric';
+    if (b > r * 1.15 && b >= g * 0.95) return 'fabric';
+    if (g > r * 1.12 && g > b * 1.2) return 'fabric';
+    if (r > b * 1.4 && b > g * 1.1 && r > g * 1.05) return 'fabric';
+  }
   return 'plain';
 }
 function shadeColor(value) {
@@ -169,7 +189,7 @@ function projectUv(basis, x, y, z) {
   ];
 }
 
-function addModelSource(store, source, place, chunk, ctx, allowInferred = true) {
+function addModelSource(store, source, place, chunk, ctx, allowInferred = true, options = null) {
   if (!source) return;
   let model;
   try {
@@ -178,10 +198,10 @@ function addModelSource(store, source, place, chunk, ctx, allowInferred = true) 
       : (typeof source.getTempModel === 'function' ? source.getTempModel() : null);
   } catch { return; }
   if (!model || !model.numFaces || !model.numPoints) return;
-  addModel(store, model, place, chunk, ctx, allowInferred);
+  addModel(store, model, place, chunk, ctx, allowInferred, options);
 }
 
-function addModel(store, m, place, chunk, ctx, allowInferred = true) {
+function addModel(store, m, place, chunk, ctx, allowInferred = true, options = null) {
   const yaw = (place.yaw | 0) & 0x7ff;
   const sinYaw = yaw ? ctx.sinTable[yaw] / 65536 : 0;
   const cosYaw = yaw ? ctx.cosTable[yaw] / 65536 : 1;
@@ -223,12 +243,14 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true) {
     const l = Math.hypot(accum[v*3], accum[v*3+1], accum[v*3+2]) || 1;
     accum[v*3] /= l; accum[v*3+1] /= l; accum[v*3+2] /= l;
   }
+  const flatNormals = !!options?.flatNormals;
+  const smoothLo = options?.smoothLo ?? 0.58, smoothHi = options?.smoothHi ?? 0.8;
   const cornerNormal = (vertex, f) => {
     const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
-    if (!counts[vertex]) return [fnx, fny, fnz];
+    if (flatNormals || !counts[vertex]) return [fnx, fny, fnz];
     const ax = accum[vertex*3], ay = accum[vertex*3+1], az = accum[vertex*3+2];
     const d = fnx*ax + fny*ay + fnz*az;
-    const t = d <= 0.58 ? 0 : d >= 0.8 ? 1 : (d - 0.58) / 0.22;
+    const t = d <= smoothLo ? 0 : d >= smoothHi ? 1 : (d - smoothLo) / (smoothHi - smoothLo);
     if (t <= 0) return [fnx, fny, fnz];
     const x = fnx*(1-t) + ax*t, y = fny*(1-t) + ay*t, z = fnz*(1-t) + az*t;
     const l = Math.hypot(x, y, z) || 1;
@@ -283,9 +305,9 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true) {
         colC = paletteColor(ctx.pix3d, m.faceColourC?.[f] ?? 0);
         if (!colA || !colB || !colC) continue;
       }
-      const inferred = allowInferred
-        ? inferStaticMaterial([(colA[0] + colB[0] + colC[0]) / 3, (colA[1] + colB[1] + colC[1]) / 3, (colA[2] + colB[2] + colC[2]) / 3])
-        : 'plain';
+      const avg = [(colA[0] + colB[0] + colC[0]) / 3, (colA[1] + colB[1] + colC[1]) / 3, (colA[2] + colB[2] + colC[2]) / 3];
+      const inferred = options?.forcedMaterial
+        ?? (allowInferred ? inferStaticMaterial(avg) : (options?.dynamicInfer ? inferDynamicMaterial(avg) : 'plain'));
       const builder = store.get(chunk, inferred, false);
       addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null);
     }
@@ -692,7 +714,14 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache) {
     if (!entry || entry.sig !== sig) {
       const revision = (entry?.revision ?? 0) + 1;
       const store = createStore(revision, key);
-      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false);
+      const override = resolveModelOverride(sprite.type?.name, { kind: 'npc' });
+      const options = {
+        dynamicInfer: true,
+        forcedMaterial: override?.material ?? null,
+        flatNormals: !!override?.flatNormals,
+        smoothLo: 0.25, smoothHi: 0.5,
+      };
+      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false, options);
       entry = { sig, revision, meshes: store.meshes() };
       cache.entries.set(key, entry);
     }
