@@ -1,0 +1,1053 @@
+{
+  "generator": "scripts/import-rlhd-assets.py",
+  "generatedAt": "2026-12-30T06:50:54+00:00",
+  "source": {
+    "repository": "https://github.com/117HD/RLHD",
+    "commit": "7084736a64b3c768eb6e7a3de838623fce6366f6",
+    "auditedEarlierSnapshot": "7084736a64b3c768eb6e7a3de838623fce6366f6"
+  },
+  "outputs": {
+    "module": "src/material-assets.mjs",
+    "moduleSha256": "98f7de66769e460b86da427d20c5090be6826e7d09199b8b471131512a842cda",
+    "attribution": "assets/rlhd/ATTRIBUTION.md"
+  },
+  "licencePolicy": {
+    "included": [
+      "CC0-1.0",
+      "BSD-2-Clause",
+      "Unsplash",
+      "Pexels"
+    ],
+    "excluded": [
+      "jagex-fan-content",
+      "permission-required",
+      "117hd-project-license",
+      "utility-nonmaterial"
+    ],
+    "embeddedCategories": [
+      "BSD-2-Clause",
+      "CC0-1.0",
+      "Unsplash",
+      "derived",
+      "generated"
+    ]
+  },
+  "inventoryCounts": {
+    "textureImages": 194,
+    "textureBytes": 7049107,
+    "textureBytesByLicence": {
+      "BSD-2-Clause": 2541177,
+      "CC0-1.0": 3335126,
+      "Pexels": 30570,
+      "Unsplash": 280923,
+      "jagex-fan-content": 742315,
+      "permission-required": 13693,
+      "utility-nonmaterial": 105303
+    },
+    "materials": 665,
+    "materialsWithVanillaTexture": 215,
+    "materialsWithParent": 275,
+    "materialsWithNormalMap": 77,
+    "groundMaterials": 103,
+    "groundMaterialVariants": 106,
+    "environments": 238,
+    "waterTypes": 87,
+    "tileOverrides": 1178,
+    "tileOverridesWithIds": 1070,
+    "modelOverrides": 5547,
+    "modelOverridesWithNpcIds": 89,
+    "modelOverridesWithObjectIds": 5457,
+    "modelOverridesWithBaseMaterial": 5296,
+    "skyPresets": 9,
+    "lights": 3118,
+    "areas": 1282,
+    "gamevalsBytes": 5251968,
+    "gamevalsEntries": 7,
+    "imagesByLicence": {
+      "BSD-2-Clause": 69,
+      "CC0-1.0": 67,
+      "Pexels": 2,
+      "Unsplash": 8,
+      "jagex-fan-content": 31,
+      "permission-required": 1,
+      "utility-nonmaterial": 16
+    },
+    "materialsReferencingLocalTextures": 193
+  },
+  "integratedCounts": {
+    "logicalLayers": 31,
+    "texturesEmbedded": 62,
+    "sourceTextureFilesUsed": 52,
+    "derivedNormalMaps": 8,
+    "placeholderTextures": 2,
+    "themes": 4,
+    "waterTypes": 5,
+    "environments": 5,
+    "materials": 29
+  },
+  "layers": [
+    {
+      "index": 0,
+      "name": "grass_a",
+      "description": "Meadow grass A",
+      "category": "grass",
+      "albedo": "layer_00_albedo",
+      "normal": "layer_00_normal",
+      "roughness": 0.9,
+      "emissive": 0.0,
+      "avgLuma": 0.609561
+    },
+    {
+      "index": 1,
+      "name": "grass_b",
+      "description": "Meadow grass B",
+      "category": "grass",
+      "albedo": "layer_01_albedo",
+      "normal": "layer_01_normal",
+      "roughness": 0.9,
+      "emissive": 0.0,
+      "avgLuma": 0.524572
+    },
+    {
+      "index": 2,
+      "name": "grass_c",
+      "description": "Meadow grass C",
+      "category": "grass",
+      "albedo": "layer_02_albedo",
+      "normal": "layer_02_normal",
+      "roughness": 0.9,
+      "emissive": 0.0,
+      "avgLuma": 0.511768
+    },
+    {
+      "index": 3,
+      "name": "dirt_a",
+      "description": "Packed dirt A",
+      "category": "dirt",
+      "albedo": "layer_03_albedo",
+      "normal": "layer_03_normal",
+      "roughness": 0.88,
+      "emissive": 0.0,
+      "avgLuma": 0.612707
+    },
+    {
+      "index": 4,
+      "name": "dirt_b",
+      "description": "Packed dirt B",
+      "category": "dirt",
+      "albedo": "layer_04_albedo",
+      "normal": "layer_04_normal",
+      "roughness": 0.88,
+      "emissive": 0.0,
+      "avgLuma": 0.599249
+    },
+    {
+      "index": 5,
+      "name": "sand_a",
+      "description": "Desert sand A",
+      "category": "sand",
+      "albedo": "layer_05_albedo",
+      "normal": "layer_05_normal",
+      "roughness": 0.82,
+      "emissive": 0.0,
+      "avgLuma": 0.50591
+    },
+    {
+      "index": 6,
+      "name": "sand_b",
+      "description": "Desert sand B",
+      "category": "sand",
+      "albedo": "layer_06_albedo",
+      "normal": "layer_06_normal",
+      "roughness": 0.82,
+      "emissive": 0.0,
+      "avgLuma": 0.611895
+    },
+    {
+      "index": 7,
+      "name": "stone_varrock",
+      "description": "Jagged stone paving",
+      "category": "stone",
+      "albedo": "layer_07_albedo",
+      "normal": "layer_07_normal",
+      "roughness": 0.68,
+      "emissive": 0.0,
+      "avgLuma": 0.530666
+    },
+    {
+      "index": 8,
+      "name": "stone_falador",
+      "description": "Falador brick paving",
+      "category": "stone",
+      "albedo": "layer_08_albedo",
+      "normal": "layer_08_normal",
+      "roughness": 0.62,
+      "emissive": 0.0,
+      "avgLuma": 0.375083
+    },
+    {
+      "index": 9,
+      "name": "stone_tile",
+      "description": "Worn interior floor tiles",
+      "category": "stone",
+      "albedo": "layer_09_albedo",
+      "normal": "layer_09_normal",
+      "roughness": 0.5,
+      "emissive": 0.0,
+      "avgLuma": 0.396718
+    },
+    {
+      "index": 10,
+      "name": "marble",
+      "description": "White marble",
+      "category": "marble",
+      "albedo": "layer_10_albedo",
+      "normal": "layer_10_normal",
+      "roughness": 0.34,
+      "emissive": 0.0,
+      "avgLuma": 0.600728
+    },
+    {
+      "index": 11,
+      "name": "wood_planks",
+      "description": "Weathered wood planks",
+      "category": "wood",
+      "albedo": "layer_11_albedo",
+      "normal": "layer_11_normal",
+      "roughness": 0.62,
+      "emissive": 0.0,
+      "avgLuma": 0.279606
+    },
+    {
+      "index": 12,
+      "name": "wood_grain",
+      "description": "Simple wood grain",
+      "category": "wood",
+      "albedo": "layer_12_albedo",
+      "normal": "layer_12_normal",
+      "roughness": 0.58,
+      "emissive": 0.0,
+      "avgLuma": 0.474149
+    },
+    {
+      "index": 13,
+      "name": "bark",
+      "description": "Tree bark",
+      "category": "bark",
+      "albedo": "layer_13_albedo",
+      "normal": "layer_13_normal",
+      "roughness": 0.84,
+      "emissive": 0.0,
+      "avgLuma": 0.361787
+    },
+    {
+      "index": 14,
+      "name": "roof_shingles",
+      "description": "Red roof shingles",
+      "category": "roof",
+      "albedo": "layer_14_albedo",
+      "normal": "layer_14_normal",
+      "roughness": 0.6,
+      "emissive": 0.0,
+      "avgLuma": 0.067808
+    },
+    {
+      "index": 15,
+      "name": "metal",
+      "description": "Brushed metal",
+      "category": "metal",
+      "albedo": "layer_15_albedo",
+      "normal": "layer_15_normal",
+      "roughness": 0.28,
+      "emissive": 0.0,
+      "avgLuma": 0.352593
+    },
+    {
+      "index": 16,
+      "name": "fabric",
+      "description": "Carpet and cloth",
+      "category": "fabric",
+      "albedo": "layer_16_albedo",
+      "normal": "layer_16_normal",
+      "roughness": 0.92,
+      "emissive": 0.0,
+      "avgLuma": 0.386356
+    },
+    {
+      "index": 17,
+      "name": "fur",
+      "description": "Fur and rough leather",
+      "category": "leather",
+      "albedo": "layer_17_albedo",
+      "normal": "layer_17_normal",
+      "roughness": 0.86,
+      "emissive": 0.0,
+      "avgLuma": 0.561849
+    },
+    {
+      "index": 18,
+      "name": "plaster",
+      "description": "Wattle and plaster",
+      "category": "plaster",
+      "albedo": "layer_18_albedo",
+      "normal": "layer_18_normal",
+      "roughness": 0.8,
+      "emissive": 0.0,
+      "avgLuma": 0.6983
+    },
+    {
+      "index": 19,
+      "name": "leaves",
+      "description": "Dense foliage",
+      "category": "foliage",
+      "albedo": "layer_19_albedo",
+      "normal": "layer_19_normal",
+      "roughness": 0.85,
+      "emissive": 0.0,
+      "avgLuma": 0.649558
+    },
+    {
+      "index": 20,
+      "name": "leaf_veins",
+      "description": "Leaf vein detail",
+      "category": "foliage",
+      "albedo": "layer_20_albedo",
+      "normal": "layer_20_normal",
+      "roughness": 0.8,
+      "emissive": 0.0,
+      "avgLuma": 0.509498
+    },
+    {
+      "index": 21,
+      "name": "concrete",
+      "description": "Rough concrete",
+      "category": "stone",
+      "albedo": "layer_21_albedo",
+      "normal": "layer_21_normal",
+      "roughness": 0.72,
+      "emissive": 0.0,
+      "avgLuma": 0.077166
+    },
+    {
+      "index": 22,
+      "name": "snow",
+      "description": "Packed snow",
+      "category": "snow",
+      "albedo": "layer_22_albedo",
+      "normal": "layer_22_normal",
+      "roughness": 0.74,
+      "emissive": 0.0,
+      "avgLuma": 0.791963
+    },
+    {
+      "index": 23,
+      "name": "hay",
+      "description": "Thatch and hay",
+      "category": "roof",
+      "albedo": "layer_23_albedo",
+      "normal": "layer_23_normal",
+      "roughness": 0.88,
+      "emissive": 0.0,
+      "avgLuma": 0.336103
+    },
+    {
+      "index": 24,
+      "name": "gravel",
+      "description": "Gravel",
+      "category": "dirt",
+      "albedo": "layer_24_albedo",
+      "normal": "layer_24_normal",
+      "roughness": 0.86,
+      "emissive": 0.0,
+      "avgLuma": 0.44962
+    },
+    {
+      "index": 25,
+      "name": "gem",
+      "description": "Cut gemstone / glass",
+      "category": "glass",
+      "albedo": "layer_25_albedo",
+      "normal": "layer_25_normal",
+      "roughness": 0.16,
+      "emissive": 0.0,
+      "avgLuma": 0.791595
+    },
+    {
+      "index": 26,
+      "name": "water_normal_a",
+      "description": "Water waves A",
+      "category": "water",
+      "albedo": "layer_26_albedo",
+      "normal": "layer_26_normal",
+      "roughness": 0.06,
+      "emissive": 0.0,
+      "avgLuma": 1.0
+    },
+    {
+      "index": 27,
+      "name": "water_normal_b",
+      "description": "Water waves B",
+      "category": "water",
+      "albedo": "layer_27_albedo",
+      "normal": "layer_27_normal",
+      "roughness": 0.06,
+      "emissive": 0.0,
+      "avgLuma": 1.0
+    },
+    {
+      "index": 28,
+      "name": "water_foam",
+      "description": "Shoreline foam",
+      "category": "water",
+      "albedo": "layer_28_albedo",
+      "normal": "layer_28_normal",
+      "roughness": 0.25,
+      "emissive": 0.0,
+      "avgLuma": 0.297062
+    },
+    {
+      "index": 29,
+      "name": "lava",
+      "description": "Emissive lava",
+      "category": "emissive",
+      "albedo": "layer_29_albedo",
+      "normal": "layer_29_normal",
+      "roughness": 0.42,
+      "emissive": 1.4,
+      "avgLuma": 0.296196
+    },
+    {
+      "index": 30,
+      "name": "wall_stone",
+      "description": "Cut stone wall",
+      "category": "stone",
+      "albedo": "layer_30_albedo",
+      "normal": "layer_30_normal",
+      "roughness": 0.66,
+      "emissive": 0.0,
+      "avgLuma": 0.825398
+    }
+  ],
+  "provenance": [
+    {
+      "layer": "grass_a",
+      "role": "albedo",
+      "source": "grass_1.jpg",
+      "sha256": "67bface60d4803ee921c21ae8fa0ddf8db69e223fd7194f047027126fb923bf0",
+      "output": "layer_00_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "grass_a",
+      "role": "normal",
+      "source": "grass_1.jpg",
+      "sha256": "67bface60d4803ee921c21ae8fa0ddf8db69e223fd7194f047027126fb923bf0",
+      "output": "layer_00_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "grass_b",
+      "role": "albedo",
+      "source": "grass_2.jpg",
+      "sha256": "f5d875e4def2ec827388f57552a1dfb9a21b4e0c28abeeb0570a234919db2849",
+      "output": "layer_01_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "grass_b",
+      "role": "normal",
+      "source": "grass_2.jpg",
+      "sha256": "f5d875e4def2ec827388f57552a1dfb9a21b4e0c28abeeb0570a234919db2849",
+      "output": "layer_01_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "grass_c",
+      "role": "albedo",
+      "source": "grass_3.jpg",
+      "sha256": "6ab43aacdd5ec2e600a368a6681887843dc1875a3bde571da04c19a66e4e8917",
+      "output": "layer_02_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "grass_c",
+      "role": "normal",
+      "source": "grass_3.jpg",
+      "sha256": "6ab43aacdd5ec2e600a368a6681887843dc1875a3bde571da04c19a66e4e8917",
+      "output": "layer_02_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "dirt_a",
+      "role": "albedo",
+      "source": "dirt_1.jpg",
+      "sha256": "2e5f9ecc483712de77c64bb119ccd45e07a926278059ddc428fd0b959601b523",
+      "output": "layer_03_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "dirt_a",
+      "role": "normal",
+      "source": "dirt_1_n.png",
+      "sha256": "0e2cf195ede82496f04484323df2e626e2be308cd81e7103bb3a318bf3271e54",
+      "output": "layer_03_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "dirt_b",
+      "role": "albedo",
+      "source": "dirt_2.jpg",
+      "sha256": "0e16f578e6facaa5fe6001ca387c4358c07d14617d95d8c0bbe9c4879b5c0731",
+      "output": "layer_04_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "dirt_b",
+      "role": "normal",
+      "source": "dirt_2_n.png",
+      "sha256": "4c5dc02c15c0b0220fbe2661e7669cb3e108289793fe4841ff939a0819ddd1ca",
+      "output": "layer_04_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "sand_a",
+      "role": "albedo",
+      "source": "sand_1.jpg",
+      "sha256": "6f15ace607fdf8d3e85e5f554db05caa7ab464b1907b1e264483c77b3f6c34c6",
+      "output": "layer_05_albedo",
+      "transform": "rgb-normalized",
+      "license": "Unsplash",
+      "licenseNote": "Unsplash license permits free use and modification; attribution retained. Unmodified resale restricted."
+    },
+    {
+      "layer": "sand_a",
+      "role": "normal",
+      "source": "sand_1_n.png",
+      "sha256": "bcbf50a9e1d3daf3656d37b2989336a7aed631a010c9dcccd4373f4fde059630",
+      "output": "layer_05_normal",
+      "transform": "rgb-normalized",
+      "license": "Unsplash",
+      "licenseNote": "Unsplash license permits free use and modification; attribution retained. Unmodified resale restricted."
+    },
+    {
+      "layer": "sand_b",
+      "role": "albedo",
+      "source": "sand_2.jpg",
+      "sha256": "5dc16bda31424de76b548e70e307039912170a424936d46fb43bdd81e67d8ab8",
+      "output": "layer_06_albedo",
+      "transform": "rgb-normalized",
+      "license": "Unsplash",
+      "licenseNote": "Unsplash license permits free use and modification; attribution retained. Unmodified resale restricted."
+    },
+    {
+      "layer": "sand_b",
+      "role": "normal",
+      "source": "sand_2_n.png",
+      "sha256": "a5d8df00fec9e10e1d6b326464b80271cbcb6ef928de109252e54142576760a3",
+      "output": "layer_06_normal",
+      "transform": "rgb-normalized",
+      "license": "Unsplash",
+      "licenseNote": "Unsplash license permits free use and modification; attribution retained. Unmodified resale restricted."
+    },
+    {
+      "layer": "stone_varrock",
+      "role": "albedo",
+      "source": "jagged_stone_tile.jpg",
+      "sha256": "b2baa50ea4b6249f80c290cc53d96fc63d028a7bb5f85f0c8fa895db3fe3c1d6",
+      "output": "layer_07_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "stone_varrock",
+      "role": "normal",
+      "source": "jagged_stone_tile_n.png",
+      "sha256": "0d887527f536e55700d8e42ca814440cbdcab864a1065ea214a319454cc53c86",
+      "output": "layer_07_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "stone_falador",
+      "role": "albedo",
+      "source": "falador_path_brick.jpg",
+      "sha256": "f390da444103b3fde3860d230f540c9bbce4d849cb0cdd857cf067e82aee0c1c",
+      "output": "layer_08_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "stone_falador",
+      "role": "normal",
+      "source": "falador_path_brick_n.png",
+      "sha256": "206a79a3365a94bf4695d03e39197299bb05c3187232eb6d94ea7bb8812636ae",
+      "output": "layer_08_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "stone_tile",
+      "role": "albedo",
+      "source": "worn_tiles.jpg",
+      "sha256": "8a6e1509467bfda5059def202fffbab1b9bfa2a37d04a37245492161fb6c7135",
+      "output": "layer_09_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "stone_tile",
+      "role": "normal",
+      "source": "worn_tiles_n.png",
+      "sha256": "2112550d4b1dffdc1eaf38089ba6fb5c09b70373b0045596534906e8d21eae56",
+      "output": "layer_09_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "marble",
+      "role": "albedo",
+      "source": "marble_1.jpg",
+      "sha256": "b333e4f45c0ab68c555c7211679b92eca963b320305b4ab2ecb439bbcbb832db",
+      "output": "layer_10_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "marble",
+      "role": "normal",
+      "source": "marble_1.jpg",
+      "sha256": "b333e4f45c0ab68c555c7211679b92eca963b320305b4ab2ecb439bbcbb832db",
+      "output": "layer_10_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "wood_planks",
+      "role": "albedo",
+      "source": "hd_wood_planks_2.jpg",
+      "sha256": "6302cf31f08cf5c1ea24eb9812d35e4f55e5df46e06b0c00d4decc8151a5019f",
+      "output": "layer_11_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "wood_planks",
+      "role": "normal",
+      "source": "hd_wood_planks_2_n.png",
+      "sha256": "0ac9ae6545a2665194c0f8cf2e6e8d9cddf51c1821a12a7bd68ee83f587c1d39",
+      "output": "layer_11_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "wood_grain",
+      "role": "albedo",
+      "source": "wood_grain_3.jpg",
+      "sha256": "752f4ab4337398ff080c000630a8545d77e1ad68ec82feda63e1b5af106d3d03",
+      "output": "layer_12_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "Contributed to RLHD under BSD-2-Clause; attribution retained."
+    },
+    {
+      "layer": "wood_grain",
+      "role": "normal",
+      "source": "wood_grain_3_n.png",
+      "sha256": "3d067a119b760df773c7426a4397e62295616841414363d74e191c5b17488e16",
+      "output": "layer_12_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "Contributed to RLHD under BSD-2-Clause; attribution retained."
+    },
+    {
+      "layer": "bark",
+      "role": "albedo",
+      "source": "bark.jpg",
+      "sha256": "02bc6ae1bec1b954b1b3d5c074bf3f681416ec8c4f336a4f7bfd6469e85d855e",
+      "output": "layer_13_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "bark",
+      "role": "normal",
+      "source": "bark_n.png",
+      "sha256": "e9cc876c42f47190d1a1402f5f79a6fe8935a47064e5661cb68ae8d46d185b0a",
+      "output": "layer_13_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "roof_shingles",
+      "role": "albedo",
+      "source": "hd_roof_shingles_red.jpg",
+      "sha256": "9c18d2f1efc8a41df37cb094fd46621f08a274dda4a89b564f11514a3a7d3140",
+      "output": "layer_14_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "roof_shingles",
+      "role": "normal",
+      "source": "hd_roof_shingles_n.png",
+      "sha256": "5ac2e2de0cf8f665ef795a9723ab216940536308348f3dc1be4fd31f53cd3e0b",
+      "output": "layer_14_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "metal",
+      "role": "albedo",
+      "source": "metallic_1.jpg",
+      "sha256": "cba26264de888062d9698eb347d6672fe5d1032c9189b121f65dbf491edbb0c5",
+      "output": "layer_15_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "metal",
+      "role": "normal",
+      "source": "metallic_1_n.png",
+      "sha256": "d8805a409fdf45c10544b5cc4a900dc995430829c823f7ad2c9f954b089b5b5a",
+      "output": "layer_15_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "fabric",
+      "role": "albedo",
+      "source": "carpet.jpg",
+      "sha256": "e69c9b9a0192e21c5e598c672e282adb83a61b67a80353b4ce7985d84db37e3e",
+      "output": "layer_16_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "fabric",
+      "role": "normal",
+      "source": "carpet_n.png",
+      "sha256": "b1aa8a0f8b764f175eef068a29210e2bc5484465f663ea699f5adf8a70b80974",
+      "output": "layer_16_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "fur",
+      "role": "albedo",
+      "source": "fur.jpg",
+      "sha256": "9a1dbc2152e74340b875643dd10808e9a064b01ebbd4e9461d962d52df9f6e1b",
+      "output": "layer_17_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "fur",
+      "role": "normal",
+      "source": "fur_n.png",
+      "sha256": "b33f696be598926d62abf7fc91c251494ded6ed640214f21205a4d8cec04c90e",
+      "output": "layer_17_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "plaster",
+      "role": "albedo",
+      "source": "wattle_1.jpg",
+      "sha256": "6509d79934119cf2260bf0953320f4d3aaca8d1a489e0f1886eac2869baee31e",
+      "output": "layer_18_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "plaster",
+      "role": "normal",
+      "source": "wattle_1.jpg",
+      "sha256": "6509d79934119cf2260bf0953320f4d3aaca8d1a489e0f1886eac2869baee31e",
+      "output": "layer_18_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "leaves",
+      "role": "albedo",
+      "source": "leaves_1.jpg",
+      "sha256": "b66efb0db96642b705d927ed08986dc1da8bb97e4cc4c22e7d941ed8edb2d4b0",
+      "output": "layer_19_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "leaves",
+      "role": "normal",
+      "source": "leaves_1_n.png",
+      "sha256": "2b679d4030140cba3a3d1633e683c8731a46a3dc7dbc53f29a5123258282a5d9",
+      "output": "layer_19_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "leaf_veins",
+      "role": "albedo",
+      "source": "leaf_veins.jpg",
+      "sha256": "9126c88037f33990e7d95f232af92dc4d5b7fb72fff044ee1d0f529ce79da223",
+      "output": "layer_20_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "leaf_veins",
+      "role": "normal",
+      "source": "leaf_veins_n.png",
+      "sha256": "c16dafeb1801f42ded5cee960e6ce59a7e59771d81f74622b71c34279045dcbd",
+      "output": "layer_20_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "concrete",
+      "role": "albedo",
+      "source": "hd_concrete.jpg",
+      "sha256": "38a11af805a29e1ddcdbc17aabba2db11923d4f94ab36390dd7b6cbb6d246d8b",
+      "output": "layer_21_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "concrete",
+      "role": "normal",
+      "source": "hd_concrete_n.png",
+      "sha256": "6b27068bb0104071d9aaca481a7e8442f7c0c4f20e9f0f7e2e9a9c8313b72428",
+      "output": "layer_21_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "snow",
+      "role": "albedo",
+      "source": "snow_1.jpg",
+      "sha256": "20a47629739631b2d9213de18abe0a5eba75c9d4766d245840d8909d2d22b146",
+      "output": "layer_22_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "snow",
+      "role": "normal",
+      "source": "snow_1_n.png",
+      "sha256": "292e861192e1a1188a6ba8cb15d72aaa6577ac8816ebe84ac6395b2be2bdabf1",
+      "output": "layer_22_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "hay",
+      "role": "albedo",
+      "source": "hd_hay.jpg",
+      "sha256": "88c31324fd3e81ce93e9b280eb24dba80ecc440bd50b14cf7c0faea35fae7d98",
+      "output": "layer_23_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "hay",
+      "role": "normal",
+      "source": "hd_hay_n.png",
+      "sha256": "9026ccb9f69175a85eba38bfee82c489a4357e7ba4c52c51080b1150874bf457",
+      "output": "layer_23_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "gravel",
+      "role": "albedo",
+      "source": "gravel.jpg",
+      "sha256": "f71c99836aecbc9b60e73231e7b744845e9b90719ac826c784b713b3e7e4296a",
+      "output": "layer_24_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "gravel",
+      "role": "normal",
+      "source": "gravel_n.png",
+      "sha256": "3cb7a3b15a8cc643d93508293e7c7cdedada56ca1af25332baee2ea312fd691d",
+      "output": "layer_24_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "gem",
+      "role": "albedo",
+      "source": "gem_stone.png",
+      "sha256": "cd12c266b50cb5da23a36e7eb7cd2d694a090de8404ceceec0a7eee54400b205",
+      "output": "layer_25_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "gem",
+      "role": "normal",
+      "source": "gem_stone.png",
+      "sha256": "cd12c266b50cb5da23a36e7eb7cd2d694a090de8404ceceec0a7eee54400b205",
+      "output": "layer_25_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "water_normal_a",
+      "role": "albedo",
+      "source": null,
+      "sha256": null,
+      "output": "layer_26_albedo",
+      "transform": "neutral-placeholder",
+      "license": "generated",
+      "licenseNote": "Generated neutral placeholder for normal-only layer."
+    },
+    {
+      "layer": "water_normal_a",
+      "role": "normal",
+      "source": "water_normal_map_1.png",
+      "sha256": "0dfefb25962af1316e79ea25bd4934108d839e904833a884ca985a190d7da308",
+      "output": "layer_26_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "water_normal_b",
+      "role": "albedo",
+      "source": null,
+      "sha256": null,
+      "output": "layer_27_albedo",
+      "transform": "neutral-placeholder",
+      "license": "generated",
+      "licenseNote": "Generated neutral placeholder for normal-only layer."
+    },
+    {
+      "layer": "water_normal_b",
+      "role": "normal",
+      "source": "water_normal_map_2.png",
+      "sha256": "cdf64555ee3739d0dc6d15287d1c5be8ac1812f1eb2b9f3e4a5b23b1953be8a7",
+      "output": "layer_27_normal",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "water_foam",
+      "role": "albedo",
+      "source": "water_foam.jpg",
+      "sha256": "7e223af8405c8f5c51db1e449401ccb564144ac8ede6d6a92b1733ed6d6e0726",
+      "output": "layer_28_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "water_foam",
+      "role": "normal",
+      "source": "water_foam.jpg",
+      "sha256": "7e223af8405c8f5c51db1e449401ccb564144ac8ede6d6a92b1733ed6d6e0726",
+      "output": "layer_28_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "lava",
+      "role": "albedo",
+      "source": "hd_lava_1.jpg",
+      "sha256": "c81ac616ea5a7ed078244ce47ca0de7def3d0e50f3f22417c5006bbc53bdf71f",
+      "output": "layer_29_albedo",
+      "transform": "rgb-normalized",
+      "license": "BSD-2-Clause",
+      "licenseNote": "RLHD-authored/project texture covered by the repository BSD-2-Clause license."
+    },
+    {
+      "layer": "lava",
+      "role": "normal",
+      "source": "hd_lava_1.jpg",
+      "sha256": "c81ac616ea5a7ed078244ce47ca0de7def3d0e50f3f22417c5006bbc53bdf71f",
+      "output": "layer_29_normal",
+      "transform": "derived-normal-from-luma",
+      "license": "derived",
+      "licenseNote": "Normal map derived from the selected redistributable albedo."
+    },
+    {
+      "layer": "wall_stone",
+      "role": "albedo",
+      "source": "wall_stone.jpg",
+      "sha256": "038c44268b5d100bbe33e614e016d30e9a2420251274b04fedc9bd53c12170a4",
+      "output": "layer_30_albedo",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    },
+    {
+      "layer": "wall_stone",
+      "role": "normal",
+      "source": "wall_stone_n.png",
+      "sha256": "a933e480f5ae26fef0576237aa4780a976dc28942f0d5defab9c86f81cc21b9d",
+      "output": "layer_30_normal",
+      "transform": "rgb-normalized",
+      "license": "CC0-1.0",
+      "licenseNote": "CC0-1.0 source listed in RLHD texture licence notice."
+    }
+  ]
+}

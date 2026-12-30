@@ -47,6 +47,16 @@ patchFile(clientTs, (src) => {
     if (!anchor.test(out)) throw new Error('Client.ts hook anchor not found (upstream source changed?)');
     out = out.replace(anchor, hook);
   }
+  const overlaysAnchor = /([ \t]*this\.otherOverlays\(\);)(\r?\n)([ \t]*this\.areaGame\?\.draw\(4, 4\);)/;
+  if (!out.includes('afterGameOverlays')) {
+    if (!overlaysAnchor.test(out)) throw new Error('Client.ts overlay hook anchor not found');
+    out = out.replace(overlaysAnchor, '$1$2        attachHdAdapter(this)?.afterGameOverlays(this.areaGame);$2$3');
+  }
+  const frameAnchor = /([ \t]*if \(!this\.ingame\) \{\r?\n[ \t]*await this\.titleScreenDraw\(\);\r?\n[ \t]*\} else \{\r?\n[ \t]*this\.gameDraw\(\);\r?\n[ \t]*\})(\r?\n)/;
+  if (!out.includes('afterClientFrame')) {
+    if (!frameAnchor.test(out)) throw new Error('Client.ts frame hook anchor not found');
+    out = out.replace(frameAnchor, '$1$2        attachHdAdapter(this)?.afterClientFrame(this.ingame, this.sceneState);$2');
+  }
   return out;
 });
 

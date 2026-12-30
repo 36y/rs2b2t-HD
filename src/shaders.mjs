@@ -79,7 +79,23 @@ uniform vec2 uResolution;
 uniform int uHasRefraction;
 uniform sampler2DArray uDetailAlbedo;
 uniform sampler2DArray uDetailNormal;
-uniform float uDetailAvgLuma[8];
+uniform float uDetailAvgLuma[32];
+uniform int uAssetLibrary;
+uniform ivec4 uTerrainLayers;
+uniform ivec4 uTerrainCounts;
+uniform int uModelLayers[13];
+uniform vec3 uWaterSurface;
+uniform vec3 uWaterDepthColor;
+uniform vec3 uWaterFoamColor;
+uniform float uWaterFresnel;
+uniform float uWaterOpacity;
+uniform float uWaterSpecStrength;
+uniform float uWaterSpecGloss;
+uniform float uWaterNormalStrength;
+uniform float uWaterDuration;
+uniform int uWaterNormalA;
+uniform int uWaterNormalB;
+uniform int uWaterFoamLayer;
 uniform int uHasTexture;
 uniform int uHasSplat;
 uniform int uAlphaTest;
@@ -150,6 +166,12 @@ float shadowVisibility(vec3 n, vec3 geoN) {
     }
     return mix(visible/float(samples), 1.0, smoothstep(0.88, 1.0, max(abs(p.x*2.0-1.0),abs(p.y*2.0-1.0))));
 }
+int pickLayer(int base, int count) {
+    if (count <= 1) return base;
+    vec2 cell = floor(vPosition.xz);
+    float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453123);
+    return base + min(count - 1, int(h * float(count)));
+}
 void sampleDetailXZ(int layer, float scale, vec2 xz, out vec3 col, out vec2 tn, out float rough) {
     vec2 uv = xz * scale;
     col = texture(uDetailAlbedo, vec3(uv, float(layer))).rgb;
@@ -211,23 +233,45 @@ void main() {
         w.b=max(0.0,w.b+(noise(vPosition.xz*0.55+vec2(4.4,7.8))-0.5)*0.18);
         w.a=max(0.0,w.a+(noise(vPosition.xz*0.55+vec2(6.6,1.9))-0.5)*0.18);
         w/=max(w.r+w.g+w.b+w.a,1e-4);
+        int lG = uAssetLibrary == 1 ? pickLayer(uTerrainLayers.x, uTerrainCounts.x) : 0;
+        int lD = uAssetLibrary == 1 ? pickLayer(uTerrainLayers.y, uTerrainCounts.y) : 1;
+        int lC = uAssetLibrary == 1 ? pickLayer(uTerrainLayers.z, uTerrainCounts.z) : 2;
+        int lW = uAssetLibrary == 1 ? pickLayer(uTerrainLayers.w, uTerrainCounts.w) : 3;
         vec3 cG,cD,cC,cW; vec2 nG,nD,nC,nW; float rG,rD,rC,rW;
-        sampleDetailXZ(0,0.55,vPosition.xz,cG,nG,rG);
-        sampleDetailXZ(1,0.70,vPosition.xz,cD,nD,rD);
-        sampleDetailXZ(2,0.85,vPosition.xz,cC,nC,rC);
-        sampleDetailXZ(3,0.60,vPosition.xz,cW,nW,rW);
-        vec3 albedo=w.r*cG+w.g*cD+w.b*cC+w.a*cW;
-        vec2 nxy=w.r*nG+w.g*nD+w.b*nC+w.a*nW;
-        roughness=w.r*rG+w.g*rD+w.b*rC+w.a*rW;
+        sampleDetailXZ(lG,0.55,vPosition.xz,cG,nG,rG);
+        sampleDetailXZ(lD,0.70,vPosition.xz,cD,nD,rD);
+        sampleDetailXZ(lC,0.85,vPosition.xz,cC,nC,rC);
+        sampleDetailXZ(lW,0.60,vPosition.xz,cW,nW,rW);
         float macroA=noise(vPosition.xz*0.075+vec2(3.1,7.7));
         float macroB=noise(vPosition.xz*0.19+vec2(11.3,2.4));
-        albedo*=mix(0.88,1.12,macroA);
-        albedo=mix(albedo,albedo*vec3(1.09,1.03,0.82),w.r*smoothstep(0.55,0.88,macroB)*0.24);
-        float baseLuma=dot(base,vec3(0.2126,0.7152,0.0722));
-        vec3 chroma=clamp(base/max(baseLuma,0.03),vec3(0.65),vec3(1.45));
-        float lightScale=clamp(baseLuma/0.16,0.85,1.18);
-        albedo*=mix(vec3(1.0),chroma,0.12)*mix(1.0,lightScale,0.5);
-        base=albedo;
+        vec2 nxy=w.r*nG+w.g*nD+w.b*nC+w.a*nW;
+        roughness=w.r*rG+w.g*rD+w.b*rC+w.a*rW;
+        if(uAssetLibrary == 1) {
+          vec3 qG=cG/max(uDetailAvgLuma[lG],0.03);
+          vec3 qD=cD/max(uDetailAvgLuma[lD],0.03);
+          vec3 qC=cC/max(uDetailAvgLuma[lC],0.03);
+          vec3 qW=cW/max(uDetailAvgLuma[lW],0.03);
+          vec3 ratio=w.r*qG+w.g*qD+w.b*qC+w.a*qW;
+          base*=mix(vec3(1.0),ratio,0.86);
+          base*=mix(0.86,1.14,macroA);
+          float grassWeight=(uTerrainLayers.x<=2)?w.r:0.0;
+          if(grassWeight>0.01) {
+            float gl=dot(base,vec3(0.2126,0.7152,0.0722));
+            vec3 natural=gl*vec3(0.80,1.02,0.58)+base*0.22;
+            base=mix(base,natural,clamp(grassWeight*0.62,0.0,0.62));
+            base*=mix(1.0,0.78,clamp(grassWeight,0.0,1.0));
+          }
+          base=mix(base,base*vec3(1.08,1.02,0.84),w.r*smoothstep(0.55,0.88,macroB)*0.22);
+        } else {
+          vec3 albedo=w.r*cG+w.g*cD+w.b*cC+w.a*cW;
+          albedo*=mix(0.88,1.12,macroA);
+          albedo=mix(albedo,albedo*vec3(1.09,1.03,0.82),w.r*smoothstep(0.55,0.88,macroB)*0.24);
+          float baseLuma=dot(base,vec3(0.2126,0.7152,0.0722));
+          vec3 chroma=clamp(base/max(baseLuma,0.03),vec3(0.65),vec3(1.45));
+          float lightScale=clamp(baseLuma/0.16,0.85,1.18);
+          albedo*=mix(vec3(1.0),chroma,0.12)*mix(1.0,lightScale,0.5);
+          base=albedo;
+        }
         n=normalize(geoN+vec3(nxy.x,0.0,nxy.y)*0.62);
       } else {
         if(uMaterials==1 && uMaterial==1) {
@@ -241,21 +285,21 @@ void main() {
           roughness=0.85;
         }
         if(uMaterials==1) {
-          int layer=materialLayer(uMaterial);
+          int layer = uAssetLibrary == 1 ? uModelLayers[uMaterial] : materialLayer(uMaterial);
           if(layer>=0) {
-            float scale = uMaterial==2 ? 0.72 : uMaterial==3 ? 0.62 : uMaterial==4 ? 0.85 : 1.35;
+            float scale = uAssetLibrary == 1
+              ? (uMaterial==2 ? 0.62 : uMaterial==3 ? 0.72 : uMaterial==4 ? 0.80 : uMaterial==6 ? 1.10 : 0.80)
+              : (uMaterial==2 ? 0.72 : uMaterial==3 ? 0.62 : uMaterial==4 ? 0.85 : 1.35);
             vec3 dCol,dPerturb; float dRough;
             sampleDetailWorld(layer,scale,vPosition,geoN,dCol,dPerturb,dRough);
-            float dLuma=dot(dCol,vec3(0.2126,0.7152,0.0722));
             float refLuma=max(uDetailAvgLuma[layer],0.03);
-            float ratio=clamp(dLuma/refLuma,0.55,1.45);
-            float blend = uHasTexture==1 ? 0.42 : 0.65;
-            base*=mix(1.0,ratio,blend);
-            base*=mix(vec3(1.0),dCol/refLuma,uHasTexture==1?0.10:0.22);
+            vec3 ratio=dCol/refLuma;
+            float blend = uAssetLibrary == 1 ? (uHasTexture==1 ? 0.45 : 0.78) : (uHasTexture==1 ? 0.42 : 0.65);
+            base*=mix(vec3(1.0),ratio,blend);
             float macro=0.88+0.24*noise(vPosition.xz*0.16+vec2(5.3,9.1)+vPosition.y*0.7);
             base*=macro;
             roughness=mix(roughness,dRough,0.6);
-            n=normalize(geoN+dPerturb*(uHasTexture==1?0.42:0.58));
+            n=normalize(geoN+dPerturb*(uHasTexture==1?0.42:0.62));
           }
         }
       }
@@ -266,15 +310,19 @@ void main() {
     float specStrength;
     float NdotL=max(dot(n,uSunDirection),0.0);
     if(water) {
-      float t=uTime;
+      float speed = uAssetLibrary == 1 ? 1.0 / max(uWaterDuration, 0.25) : 1.0;
+      float t=uTime*speed;
       vec2 xz=vPosition.xz;
-      vec4 n1=texture(uDetailNormal,vec3(xz*0.36+vec2(t*0.017,t*0.011),7.0));
-      vec4 n2=texture(uDetailNormal,vec3(xz*0.78+vec2(-t*0.024,t*0.017),7.0));
-      vec2 g=(n1.xy*2.0-1.0)*0.55+(n2.xy*2.0-1.0)*0.36;
+      int wnA = uAssetLibrary == 1 ? uWaterNormalA : 7;
+      int wnB = uAssetLibrary == 1 ? uWaterNormalB : 7;
+      vec4 n1=texture(uDetailNormal,vec3(xz*0.36+vec2(t*0.017,t*0.011),float(wnA)));
+      vec4 n2=texture(uDetailNormal,vec3(xz*0.78+vec2(-t*0.024,t*0.017),float(wnB)));
+      float ns = uAssetLibrary == 1 ? clamp(uWaterNormalStrength*7.0,0.22,1.4) : 0.7;
+      vec2 g=((n1.xy*2.0-1.0)+(n2.xy*2.0-1.0)*0.72)*ns;
       float ph;
       vec2 dir;
-      dir=normalize(vec2(0.84,0.54)); ph=dot(xz,dir)*0.55+t*0.9; g+=dir*cos(ph)*0.18;
-      dir=normalize(vec2(-0.36,0.93)); ph=dot(xz,dir)*1.35-t*1.2; g+=dir*cos(ph)*0.12;
+      dir=normalize(vec2(0.84,0.54)); ph=dot(xz,dir)*0.55+t*0.9; g+=dir*cos(ph)*0.12;
+      dir=normalize(vec2(-0.36,0.93)); ph=dot(xz,dir)*1.35-t*1.2; g+=dir*cos(ph)*0.08;
       n=normalize(vec3(-g.x*0.42,1.0,-g.y*0.42));
       NdotL=max(dot(n,uSunDirection),0.0);
       float shore=0.0, depth=0.35;
@@ -282,8 +330,8 @@ void main() {
         shore=splat.r;
         depth=clamp(splat.g,0.0,1.0);
       }
-      vec3 shallow=vec3(0.045,0.18,0.205);
-      vec3 deep=vec3(0.006,0.036,0.064);
+      vec3 shallow=uAssetLibrary==1 ? uWaterSurface*0.32 : vec3(0.045,0.18,0.205);
+      vec3 deep=uAssetLibrary==1 ? mix(uWaterSurface,uWaterDepthColor,0.65)*0.20 : vec3(0.006,0.036,0.064);
       vec3 body=mix(shallow,deep,clamp(depth*0.85+0.10,0.0,1.0));
       if(uHasSplat==0) body=mix(base*vec3(0.5,0.86,1.0),vec3(0.008,0.04,0.07),0.45);
       float fresnel=0.02+0.98*pow(1.0-max(dot(n,eye),0.0),5.0);
@@ -303,17 +351,26 @@ void main() {
         float clarity=mix(0.40,0.13,clamp(depth,0.0,1.0));
         transmitted=mix(transmitted,refracted*absorb,clarity);
       }
-      float refl=clamp(0.06+fresnel*0.9,0.0,0.95);
+      float fresnelAmount = uAssetLibrary == 1 ? uWaterFresnel : 0.9;
+      float refl=clamp(0.06+fresnel*fresnelAmount,0.0,0.95);
       color=mix(transmitted,reflection,refl);
-      float foamNoise=textureNoise(vPosition*1.25,vec3(0.0,1.0,0.0));
+      float foamNoise;
+      if(uAssetLibrary == 1) {
+        foamNoise=texture(uDetailAlbedo,vec3(vPosition.xz*0.8+vec2(t*0.03,t*0.017),float(uWaterFoamLayer))).r;
+      } else {
+        foamNoise=textureNoise(vPosition*1.25,vec3(0.0,1.0,0.0));
+      }
       float foam=smoothstep(0.72,0.98,shore)*(0.45+0.55*foamNoise);
       vec3 foamLight=hemisphere*uAmbientStrength+uSunColor*max(NdotL,0.2)*1.1;
-      color=mix(color,vec3(0.86,0.92,0.94)*foamLight,clamp(foam,0.0,0.72));
+      vec3 foamTint=uAssetLibrary==1 ? uWaterFoamColor : vec3(0.86,0.92,0.94);
+      color=mix(color,foamTint*foamLight,clamp(foam,0.0,0.72));
       roughness=0.06;
       specStrength=0.0;
       vec3 halfV=normalize(uSunDirection+eye);
       float nh=max(dot(n,halfV),0.0);
-      float glint=pow(nh,260.0)*2.2*visible+pow(nh,48.0)*0.22*visible;
+      float glintAmt = uAssetLibrary == 1 ? clamp(uWaterSpecStrength*2.0,0.1,2.0) : 0.7;
+      float sharp = uAssetLibrary == 1 ? clamp(uWaterSpecGloss*0.7,32.0,520.0) : 260.0;
+      float glint=(pow(nh,sharp)*2.2+pow(nh,max(sharp*0.18,24.0))*0.22)*visible*glintAmt;
       color+=uSunColor*glint;
     } else {
       color=base*(hemisphere*uAmbientStrength+uSunColor*NdotL*visible*1.12);

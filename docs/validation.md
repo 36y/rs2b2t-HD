@@ -43,3 +43,11 @@ Not executed / limitations:
 - Fixture stayed deterministic: 63,278 triangles, 103,329 vertices, 7 material batches.
 
 Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires Playwright/Chromium; client visual validation requires the local engine/content/client setup above (`npm run visual` after deploying the patched client). For device performance tests use hardware acceleration, not SwiftShader, and record device/driver, scene, canvas resolution, quality profile, FPS, CPU submission time, GPU timer if available, and memory. Report tracked bytes separately from full process/GPU memory.
+
+## RLHD asset-first / native-resolution pass (2026-12-30)
+
+- `npm test`: 20/20 passed, including `test/assets.test.mjs` (module hash matches provenance manifest, licence allowlist excludes Fan Content/permission-only/project-only assets, all 31 layers decode with roughness and four themes map every material to a valid layer).
+- `npm run check` and `npm run smoke` passed (`glError: 0`).
+- Reproduced `python scripts/import-rlhd-assets.py <RLHD checkout>`; regenerated 31 layers / 62 payloads from 52 licensed source files with attribution/notices.
+- Local-engine native captures at 1920x1253 backing: assets ready, 31 layers, 0 page errors; inspected Lumbridge castle/river/swamp, Varrock, Falador, Al Kharid and closeups. Grass color balance, environment classification (Tutorial Island/Draynor) and GPU memory variance (155-326 MiB) remain follow-ups; UI is still classic-resolution.
+

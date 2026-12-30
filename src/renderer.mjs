@@ -244,7 +244,8 @@ export class HdRenderer {
     this.resources=new Map();this.cachedScene={meshes:[]};this.sceneBounds=emptyBounds();
     this.dynamicResources=new Map();this.cachedDynamic=[];
     this.textures=new Map();this.whiteTexture=null;
-    this.detailAlbedo=null;this.detailNormal=null;this.detailBytes=0;this.detailAvgLuma=null;
+    this.detailAlbedo=null;this.detailNormal=null;this.detailBytes=0;this.detailAvgLuma=null;this.detailLayers=8;
+    this.cachedMaterialLibrary=null;this.themeName='temperate';
     this.anisoExt=null;this.maxAniso=1;
     this.stats={frames:0,drawCalls:0,shadowDrawCalls:0,triangles:0,gpuBytes:0,
       uploadedBytes:0,meshUploads:0,meshCount:0,visibleMeshes:0,shadowMapSize:0,width:0,height:0,cpuMs:0};
@@ -275,6 +276,7 @@ export class HdRenderer {
         this.status='ready';
         this.setScene(this.cachedScene);
         this.setDynamic(this.cachedDynamic);
+        if(this.cachedMaterialLibrary)this.setMaterialLibrary(this.cachedMaterialLibrary);
         this.status=this.suspended?'suspended':'ready';this.lastError=null;
       }catch(error){this.disposeGpu();this.status='error';this.lastError=error;}
     };
@@ -291,7 +293,10 @@ export class HdRenderer {
       'uAlphaTest','uCascadeCount','uCascadeSplits[0]','uDetailAlbedo','uDetailNormal','uDetailAvgLuma[0]',
       'uCamera','uSunDirection','uSunColor','uFogColor','uFogDensity','uTime','uExposure','uAmbientStrength',
       'uAmbientSkyColor','uAmbientGroundColor','uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uDirect',
-      'uShadowTexel','uRefractColor','uRefractDepth','uHasRefraction','uResolution']);
+      'uShadowTexel','uRefractColor','uRefractDepth','uHasRefraction','uResolution',
+      'uAssetLibrary','uTerrainLayers','uTerrainCounts','uModelLayers[0]','uWaterSurface','uWaterDepthColor',
+      'uWaterFoamColor','uWaterFresnel','uWaterOpacity','uWaterSpecStrength','uWaterSpecGloss',
+      'uWaterNormalStrength','uWaterDuration','uWaterNormalA','uWaterNormalB','uWaterFoamLayer']);
     this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection']);
     this.skyProgram=program(gl,skyVertex,skyFragment,[
       'uFogColor','uSunColor','uSunDirection','uCamera','uForward','uRight','uUp','uTanFov','uAspect','uExposure','uDirect']);
@@ -325,6 +330,7 @@ export class HdRenderer {
     this.detailNormal=createDetailArray(gl,details.normal,details.size,details.layers,false,this.anisoExt,this.maxAniso);
     this.detailBytes=details.albedo.byteLength+details.normal.byteLength;
     this.detailAvgLuma=details.avgLuma;
+    this.detailLayers=details.layers??8;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
     this.createShadow();
     this.resize(this.requestedWidth,this.requestedHeight);
@@ -488,6 +494,39 @@ export class HdRenderer {
       catch(error){this.config=previous;this.createShadow();this.resize(this.requestedWidth,this.requestedHeight);throw error;}
     }
     return this.config;
+  }
+  setTheme(name){
+    if(typeof name!=='string'||!name)throw new TypeError('theme name must be a non-empty string');
+    this.themeName=name;
+    return this.themeName;
+  }
+  setMaterialLibrary(library){
+    this.assertAlive();
+    if(!library||typeof library!=='object')throw new TypeError('material library must be an object');
+    const {size,layers,albedo,normal,avgLuma}=library;
+    if(!Number.isInteger(size)||size<1||size>1024)throw new RangeError('material library size');
+    if(!Number.isInteger(layers)||layers<1||layers>32)throw new RangeError('material library layers');
+    if(!(albedo instanceof Uint8Array)||albedo.length!==size*size*4*layers)throw new RangeError('material library albedo');
+    if(!(normal instanceof Uint8Array)||normal.length!==size*size*4*layers)throw new RangeError('material library normal');
+    if(!(avgLuma instanceof Float32Array)||avgLuma.length<layers)throw new RangeError('material library avgLuma');
+    this.cachedMaterialLibrary=library;
+    if(this.status==='lost'||this.status==='error')return {layers,size};
+    const gl=this.gl;
+    const nextAlbedo=createDetailArray(gl,albedo,size,layers,true,this.anisoExt,this.maxAniso);
+    let nextNormal;
+    try{nextNormal=createDetailArray(gl,normal,size,layers,false,this.anisoExt,this.maxAniso);}
+    catch(error){gl.deleteTexture(nextAlbedo.handle);throw error;}
+    const previousAlbedo=this.detailAlbedo,previousNormal=this.detailNormal;
+    this.detailAlbedo=nextAlbedo;this.detailNormal=nextNormal;
+    this.detailBytes=albedo.byteLength+normal.byteLength;
+    const lum=new Float32Array(32);
+    lum.set(avgLuma.subarray(0,Math.min(32,avgLuma.length)));
+    this.detailAvgLuma=lum;this.detailLayers=layers;
+    if(previousAlbedo)gl.deleteTexture(previousAlbedo.handle);
+    if(previousNormal)gl.deleteTexture(previousNormal.handle);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
+    this.updateMemoryStats();
+    return {layers,size};
   }
   resize(width,height){
     this.assertAlive();
@@ -691,6 +730,58 @@ export class HdRenderer {
     gl.uniform1i(u.uRefractDepth,6);
     gl.uniform1i(u.uHasRefraction,0);
     gl.uniform1i(u.uAlphaTest,0);
+    const lib=this.cachedMaterialLibrary;
+    gl.uniform1i(u.uAssetLibrary,lib?1:0);
+    gl.uniform4iv(u.uTerrainLayers,new Int32Array([0,1,2,3]));
+    gl.uniform4iv(u.uTerrainCounts,new Int32Array([1,1,1,1]));
+    gl.uniform1iv(u['uModelLayers[0]'],new Int32Array([-1,-1,2,3,4,-1,6,7,8,9,10,11,12]));
+    gl.uniform3f(u.uWaterSurface,0.045,0.18,0.205);
+    gl.uniform3f(u.uWaterDepthColor,0.006,0.036,0.064);
+    gl.uniform3f(u.uWaterFoamColor,0.86,0.92,0.94);
+    gl.uniform1f(u.uWaterFresnel,0.9);
+    gl.uniform1f(u.uWaterOpacity,0.5);
+    gl.uniform1f(u.uWaterSpecStrength,0.5);
+    gl.uniform1f(u.uWaterSpecGloss,200);
+    gl.uniform1f(u.uWaterNormalStrength,0.09);
+    gl.uniform1f(u.uWaterDuration,1);
+    gl.uniform1i(u.uWaterNormalA,lib?.indices?.water_normal_a??7);
+    gl.uniform1i(u.uWaterNormalB,lib?.indices?.water_normal_b??7);
+    gl.uniform1i(u.uWaterFoamLayer,lib?.indices?.water_foam??7);
+    if(lib){
+      const theme=lib.themes?.[this.themeName]??lib.themes?.temperate;
+      if(theme?.terrain){
+        const bases=new Int32Array(4),counts=new Int32Array([1,1,1,1]);
+        for(let i=0;i<4;i++){
+          const slot=theme.terrain[i]??theme.terrain[0];
+          bases[i]=slot?.base??i;counts[i]=Math.max(1,slot?.count??1);
+        }
+        gl.uniform4iv(u.uTerrainLayers,bases);
+        gl.uniform4iv(u.uTerrainCounts,counts);
+      }
+      if(theme?.materials){
+        const m=theme.materials;
+        const layers=new Int32Array([-1,-1,m.stone??lib.indices?.wall_stone??2,m.wood??lib.indices?.wood_grain??3,
+          m.foliage??lib.indices?.leaves??4,-1,m.metal??lib.indices?.metal??6,m.bark??lib.indices?.bark??7,
+          m.fabric??lib.indices?.fabric??8,m.leather??lib.indices?.fur??9,m.plaster??lib.indices?.plaster??10,
+          m.roof??lib.indices?.roof_shingles??11,m.glass??lib.indices?.gem??12]);
+        gl.uniform1iv(u['uModelLayers[0]'],layers);
+      }
+      const water=lib.water?.[theme?.water??'WATER']??lib.water?.WATER;
+      if(water){
+        gl.uniform3fv(u.uWaterSurface,water.surfaceColor);
+        gl.uniform3fv(u.uWaterDepthColor,water.depthColor);
+        gl.uniform3fv(u.uWaterFoamColor,water.foamColor);
+        gl.uniform1f(u.uWaterFresnel,water.fresnelAmount);
+        gl.uniform1f(u.uWaterOpacity,water.baseOpacity);
+        gl.uniform1f(u.uWaterSpecStrength,water.specularStrength);
+        gl.uniform1f(u.uWaterSpecGloss,water.specularGloss);
+        gl.uniform1f(u.uWaterNormalStrength,water.normalStrength);
+        gl.uniform1f(u.uWaterDuration,water.duration);
+        const normalLayer=water.normalMap?.toLowerCase()==='water_normal_map_2'
+          ? (lib.indices?.water_normal_b??7) : (lib.indices?.water_normal_a??7);
+        gl.uniform1i(u.uWaterNormalA,normalLayer);
+      }
+    }
 
     this.opaque.length=0;this.transparent.length=0;this.water.length=0;
     for(const map of [this.resources,this.dynamicResources]){
@@ -831,7 +922,7 @@ export class HdRenderer {
       if(this.post)destroyPost(gl,this.post);
     }
     this.resources.clear();this.dynamicResources.clear();this.textures.clear();
-    this.whiteTexture=null;this.detailAlbedo=null;this.detailNormal=null;this.detailBytes=0;this.detailAvgLuma=null;
+    this.whiteTexture=null;this.detailAlbedo=null;this.detailNormal=null;this.detailBytes=0;this.detailAvgLuma=null;this.detailLayers=8;
     this.shadow=null;this.skyVao=null;this.post=null;this.postVao=null;
     this.mainProgram=this.depthProgram=this.skyProgram=null;
     this.brightProgram=this.blurProgram=this.compositeProgram=null;
@@ -843,6 +934,6 @@ export class HdRenderer {
     if(this.status==='destroyed')return;
     this.canvas.removeEventListener?.('webglcontextlost',this.onLost,false);
     this.canvas.removeEventListener?.('webglcontextrestored',this.onRestored,false);
-    this.disposeGpu();this.cachedScene={meshes:[]};this.cachedDynamic=[];this.status='destroyed';
+    this.disposeGpu();this.cachedScene={meshes:[]};this.cachedDynamic=[];this.cachedMaterialLibrary=null;this.status='destroyed';
   }
 }

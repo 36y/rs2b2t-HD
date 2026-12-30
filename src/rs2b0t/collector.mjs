@@ -42,6 +42,21 @@ function paletteColor(pix3d, hsl) {
   const rgb = (pix3d.colourTable?.[hsl & 0xffff] ?? 0);
   return [linearLut[(rgb >> 16) & 255], linearLut[(rgb >> 8) & 255], linearLut[rgb & 255]];
 }
+function inferStaticMaterial(col) {
+  if (!col) return 'plain';
+  const srgb = col.map((v) => {
+    const x = clamp01(v);
+    return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+  });
+  const [r, g, b] = srgb;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const sat = (max - min) / (max + 1e-5);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (sat > 0.2 && g > r * 1.08 && g > b * 1.15) return 'foliage';
+  if (sat > 0.22 && r > g * 1.12 && g > b * 1.08 && r > 0.2) return 'wood';
+  if (sat < 0.14) return lum >= 0.78 ? 'plaster' : 'stone';
+  return 'plain';
+}
 function shadeColor(value) {
   const i = Math.max(0, Math.min(127, value | 0));
   return shadeLut[i];
@@ -154,7 +169,7 @@ function projectUv(basis, x, y, z) {
   ];
 }
 
-function addModelSource(store, source, place, chunk, ctx) {
+function addModelSource(store, source, place, chunk, ctx, allowInferred = true) {
   if (!source) return;
   let model;
   try {
@@ -163,10 +178,10 @@ function addModelSource(store, source, place, chunk, ctx) {
       : (typeof source.getTempModel === 'function' ? source.getTempModel() : null);
   } catch { return; }
   if (!model || !model.numFaces || !model.numPoints) return;
-  addModel(store, model, place, chunk, ctx);
+  addModel(store, model, place, chunk, ctx, allowInferred);
 }
 
-function addModel(store, m, place, chunk, ctx) {
+function addModel(store, m, place, chunk, ctx, allowInferred = true) {
   const yaw = (place.yaw | 0) & 0x7ff;
   const sinYaw = yaw ? ctx.sinTable[yaw] / 65536 : 0;
   const cosYaw = yaw ? ctx.cosTable[yaw] / 65536 : 1;
@@ -257,7 +272,6 @@ function addModel(store, m, place, chunk, ctx) {
       }
       addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC);
     } else {
-      const builder = store.get(chunk, 'plain', false);
       let colA, colB, colC;
       if (type === 1) {
         colA = paletteColor(ctx.pix3d, m.faceColourA?.[f] ?? 0);
@@ -269,6 +283,10 @@ function addModel(store, m, place, chunk, ctx) {
         colC = paletteColor(ctx.pix3d, m.faceColourC?.[f] ?? 0);
         if (!colA || !colB || !colC) continue;
       }
+      const inferred = allowInferred
+        ? inferStaticMaterial([(colA[0] + colB[0] + colC[0]) / 3, (colA[1] + colB[1] + colC[1]) / 3, (colA[2] + colB[2] + colC[2]) / 3])
+        : 'plain';
+      const builder = store.get(chunk, inferred, false);
       addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null);
     }
   }
@@ -674,7 +692,7 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache) {
     if (!entry || entry.sig !== sig) {
       const revision = (entry?.revision ?? 0) + 1;
       const store = createStore(revision, key);
-      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx);
+      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false);
       entry = { sig, revision, meshes: store.meshes() };
       cache.entries.set(key, entry);
     }

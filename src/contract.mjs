@@ -14,6 +14,7 @@ export const API_VERSION = 1;
 
 export const MATERIALS = Object.freeze([
     'plain', 'terrain', 'stone', 'wood', 'foliage', 'water', 'metal',
+    'bark', 'fabric', 'leather', 'plaster', 'roof', 'glass',
 ]);
 
 /** Conservative per-instance ceilings; not a guarantee of GPU capacity. */
