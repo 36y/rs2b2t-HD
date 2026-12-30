@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Standalone original WebGL 2 HD renderer and offline development sandbox",
   "exports": {".": {"types": "./src/index.d.mts", "import": "./src/index.mjs"}},
-  "scripts": {"start": "node scripts/serve.mjs", "test": "node --test", "check": "node scripts/check.mjs", "smoke": "node scripts/browser-smoke.mjs", "visual": "node scripts/rs2b0t-visual.mjs"},
+  "scripts": {"start": "node scripts/serve.mjs", "test": "node --test", "check": "node scripts/check.mjs", "smoke": "node scripts/browser-smoke.mjs",
+    "deploy:ng": "node scripts/deploy-ng.mjs", "visual": "node scripts/rs2b0t-visual.mjs"},
   "engines": {"node": ">=20"}
 }
