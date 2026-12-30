@@ -34,22 +34,22 @@ const ENVIRONMENTS = {
   temperate: {
     sunColor: [1.0, 0.93, 0.82], fogColor: [0.24, 0.37, 0.53],
     ambientSkyColor: [0.55, 0.72, 0.92], ambientGroundColor: [0.42, 0.38, 0.30],
-    exposure: 1.12, fogDensity: 0.006,
+    exposure: 1.12, fogDensity: 0.010,
   },
   desert: {
     sunColor: [1.0, 0.91, 0.76], fogColor: [0.52, 0.44, 0.31],
     ambientSkyColor: [0.72, 0.70, 0.62], ambientGroundColor: [0.52, 0.42, 0.28],
-    exposure: 1.08, fogDensity: 0.004,
+    exposure: 1.08, fogDensity: 0.007,
   },
   swamp: {
     sunColor: [0.94, 0.93, 0.80], fogColor: [0.24, 0.33, 0.25],
     ambientSkyColor: [0.46, 0.60, 0.52], ambientGroundColor: [0.30, 0.34, 0.22],
-    exposure: 1.06, fogDensity: 0.009,
+    exposure: 1.06, fogDensity: 0.012,
   },
   north: {
     sunColor: [0.98, 0.94, 0.87], fogColor: [0.27, 0.39, 0.55],
     ambientSkyColor: [0.52, 0.68, 0.90], ambientGroundColor: [0.38, 0.38, 0.35],
-    exposure: 1.08, fogDensity: 0.006,
+    exposure: 1.08, fogDensity: 0.010,
   },
 };
 function chooseEnvironment(client) {

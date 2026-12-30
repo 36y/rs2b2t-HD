@@ -206,6 +206,11 @@ void main() {
       bool useSplat=uHasSplat==1 && splatSum>0.01;
       if(useSplat) {
         vec4 w=splat/max(splatSum,1e-4);
+        w.r=max(0.0,w.r+(noise(vPosition.xz*0.55+vec2(1.7,4.2))-0.5)*0.22);
+        w.g=max(0.0,w.g+(noise(vPosition.xz*0.55+vec2(9.1,2.3))-0.5)*0.22);
+        w.b=max(0.0,w.b+(noise(vPosition.xz*0.55+vec2(4.4,7.8))-0.5)*0.18);
+        w.a=max(0.0,w.a+(noise(vPosition.xz*0.55+vec2(6.6,1.9))-0.5)*0.18);
+        w/=max(w.r+w.g+w.b+w.a,1e-4);
         vec3 cG,cD,cC,cW; vec2 nG,nD,nC,nW; float rG,rD,rC,rW;
         sampleDetailXZ(0,0.55,vPosition.xz,cG,nG,rG);
         sampleDetailXZ(1,0.70,vPosition.xz,cD,nD,rD);
@@ -307,7 +312,8 @@ void main() {
       roughness=0.06;
       specStrength=0.0;
       vec3 halfV=normalize(uSunDirection+eye);
-      float glint=pow(max(dot(n,halfV),0.0),240.0)*2.0*visible;
+      float nh=max(dot(n,halfV),0.0);
+      float glint=pow(nh,260.0)*2.2*visible+pow(nh,48.0)*0.22*visible;
       color+=uSunColor*glint;
     } else {
       color=base*(hemisphere*uAmbientStrength+uSunColor*NdotL*visible*1.12);
