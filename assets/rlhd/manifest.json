@@ -1,6 +1,6 @@
 {
   "generator": "scripts/import-rlhd-assets.py",
-  "generatedAt": "2026-12-30T07:33:50+00:00",
+  "generatedAt": "2026-12-30T07:39:30+00:00",
   "source": {
     "repository": "https://github.com/117HD/RLHD",
     "commit": "7084736a64b3c768eb6e7a3de838623fce6366f6",
@@ -88,7 +88,9 @@
     "environmentProfilesConverted": 225,
     "skyPresetsConverted": 9,
     "semanticMaterialNames": 409,
-    "npcModelOverridesIndexed": 1229
+    "npcModelOverridesIndexed": 1229,
+    "coordinatePointLights": 1203,
+    "objectKeyedPointLightsExcluded": 1915
   },
   "compatibility": {
     "materialNamesSemantic": 409,
@@ -107,7 +109,9 @@
     "compatModuleSha256": "6f5b3ab79045763b6442f0a6f3681caf6d33e71ecf01bfdb678d2c7de6489a2e",
     "compatObjectsModule": "src/compat-objects.mjs",
     "compatObjectsModuleSha256": "1d8d85dbe1932234d87e2721b4e3ccda6af8c7db03d2c255616f1bf87cc25238",
-    "compatAudit": "assets/rlhd/compatibility.json"
+    "compatAudit": "assets/rlhd/compatibility.json",
+    "lightModule": "src/light-assets.mjs",
+    "lightModuleSha256": "2d7d59829f5027e690dbc778399c53f92eeb6c68be143c3bc8205df284a2746f"
   },
   "layers": [
     {

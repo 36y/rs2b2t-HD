@@ -93,6 +93,10 @@ uniform float uWaterSpecStrength;
 uniform float uWaterSpecGloss;
 uniform float uWaterNormalStrength;
 uniform float uWaterDuration;
+uniform int uPointCount;
+uniform vec3 uPointPos[8];
+uniform vec3 uPointColor[8];
+uniform float uPointRadius[8];
 uniform int uWaterNormalA;
 uniform int uWaterNormalB;
 uniform int uWaterFoamLayer;
@@ -391,6 +395,18 @@ void main() {
       float fresnelSpec=0.04+0.96*pow(1.0-max(dot(eye,halfV),0.0),5.0);
       color+=uSunColor*spec*fresnelSpec*specStrength*NdotL*visible;
     }
+    vec3 pointLight=vec3(0.0);
+    for(int i=0;i<8;i++){
+      if(i>=uPointCount) break;
+      vec3 toLight=uPointPos[i]-vPosition;
+      float dl=length(toLight);
+      float att=clamp(1.0-dl/max(uPointRadius[i],0.01),0.0,1.0);
+      att*=att;
+      float pulse=0.9+0.1*sin(uTime*5.0+float(i)*1.7);
+      float pndl=max(dot(n,toLight/max(dl,0.001)),0.0);
+      pointLight+=uPointColor[i]*(att*pndl*pulse);
+    }
+    if(!water) color+=base*pointLight*1.8; else color+=pointLight*0.1;
     vec3 viewDir=-eye;
     vec3 fogColor=uFogColor+uSunColor*0.10*pow(max(dot(viewDir,uSunDirection),0.0),3.0);
     float fog=1.0-exp(-pow(dist*uFogDensity*max(0.45,exp(-max(vPosition.y,0.0)*0.006)),1.55));

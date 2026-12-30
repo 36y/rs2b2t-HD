@@ -23,6 +23,8 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 
 - **HD-7 object overrides + character refinement**: runtime compact-index lookup for ~19.7k semantic RLHD object override names via the patched client `LocType` hook, NPC override lookup, Phong-tessellated dynamic character refinement (`modelRefinement` bridge setting; auto on High/Ultra, off on Medium/Low/Multi-client) preserving hard edges and flatNormals overrides, natural-rock layer (`rock_smooth`, 32 layers), and seasonal/conditional environment profiles excluded from automatic area lookup.
 
+- **HD-8 point lights and model-override breadth**: generated compact runtime object override index (19,724 semantic names) and wired `LocType` name resolution into static world rendering; 1,203 coordinate-based RLHD lights imported into a spatial grid and rendered as up to 8 flickering local lights (`setPointLights`), with 1,915 object-keyed lights retained as metadata for future object mapping; added conditional-environment filtering, dynamic Phong refinement, regression tests for asset-module hashes and point-light/material-library lifecycle. Local Varrock capture: 0 page errors, 32 layers, 184 MiB tracked at Ultra.
+
 ## Do first
 
 1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.

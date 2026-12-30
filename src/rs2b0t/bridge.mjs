@@ -9,6 +9,7 @@ import {
 } from './collector.mjs';
 import { loadMaterialLibrary } from '../material-library.mjs';
 import { resolveEnvironment, buildEnvironmentConfig } from '../environment-library.mjs';
+import { lightsNear } from '../light-library.mjs';
 
 const adapters = new WeakMap();
 const STORAGE_KEY = 'rs2b2t-hd';
@@ -190,7 +191,7 @@ function createAdapter(client) {
       drawCalls: 0, shadowDrawCalls: 0, triangles: 0, visibleMeshes: 0,
       cpuMs: 0, frameMs: 0, gpuBytes: 0, meshCount: 0,
       staticMs: 0, dynamicMs: 0, staticMeshes: 0, dynamicMeshes: 0,
-      frame: 0, lastError: null, environment: 'temperate', environmentArea: null,
+      frame: 0, lastError: null, environment: 'temperate', environmentArea: null, pointLights: 0,
       quality: settings.quality, resolutionScale: settings.resolutionScale,
       width: 0, height: 0, pixelRatio: 1, assetStatus: 'loading', assetLayers: 0,
       uiMs: 0,
@@ -203,6 +204,7 @@ function createAdapter(client) {
     environmentKey: '',
     locTypeClass: null,
     locNameCache: new Map(),
+    lightKey: '',
   };
 
   if (!state.library) {
@@ -510,6 +512,13 @@ function createAdapter(client) {
         state.stats.environment = env.theme;
         state.stats.environmentArea = env.area;
         try { applyRendererConfig(); } catch {}
+      }
+      const lightKey = `${pos.x}|${pos.z}|${pos.plane}`;
+      if (lightKey !== state.lightKey) {
+        state.lightKey = lightKey;
+        const lights = lightsNear(pos.x, pos.z, pos.plane);
+        state.renderer.setPointLights(lights);
+        state.stats.pointLights = lights.length;
       }
       const revision = world.revision ?? 0;
       if (state.staticDirty || state.lastWorld !== world || state.lastRevision !== revision || state.lastLevel !== maxLevel) {
