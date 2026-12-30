@@ -27,20 +27,20 @@ Separate backend from scene and contract. Future WebGPU work should implement th
 
 ## Passes
 
-1. Directional orthographic depth shadow map with a configurable resolution and PCF sampling. It is a single map, not cascades.
-2. Sky/background gradient and depth-tested opaque geometry.
-3. Transparent mesh draws, sorted by mesh bounds center. Water uses original procedural waves and a Fresnel-like sky reflection approximation; it is not a true reflected or refracted scene.
-4. Lighting, tone curve, and gamma are evaluated in shaders. There is no extra HDR post-processing or SSAO pass yet. Canvas requests antialiasing, which the implementation may not supply.
+1. Directional orthographic depth shadow map with a configurable resolution, texel snapping and rotated-disk PCF sampling. It is a single map, not cascades.
+2. World-direction-based sky/sun gradient and depth-tested opaque geometry. Materials add procedural variation and derivative-based normal detail; water uses multi-wave normals and a sky-reflection/fresnel approximation, not a true reflected or refracted scene.
+3. Transparent mesh draws, sorted by mesh bounds center.
+4. When `EXT_color_buffer_float` is available, the scene renders to an RGBA16F target, bloom is extracted and blurred at half resolution, and a composite pass applies bloom, filmic tone mapping, gamma and dithering (controlled by the `bloom` config field). Without float render targets the scene renders directly with in-shader tone mapping and gamma. Canvas requests antialiasing, which the implementation may not supply.
 
-No real-time ray tracing, light probes, volumetric fog, dynamic ambient occlusion, or physically based texture pipeline is claimed.
+No real-time ray tracing, light probes, volumetric fog, SSAO, cascaded shadows, or physically based texture pipeline is claimed.
 
 ## Performance design and measurement
 
 - All rendering is explicit; no renderer-owned timers, background workers or network requests.
 - Static resources use one interleaved vertex buffer and index buffer per mesh. CPU interleaving occurs on upload only. Mesh-level culling is most useful when the game adapter chunks geometry spatially (not one huge batch per material).
 - Limits bound submitted geometry, mesh count, shadow resolution, canvas dimensions and draw distance. These are conservative guardrails, not measured hardware budgets.
-- `gpuBytes` estimates tracked vertex/index and shadow resources; it does not include browser-managed framebuffer allocations or driver overhead. `cpuMs` measures CPU submission, not elapsed GPU execution. `triangles` and `drawCalls` report scene pass work; shadow draws have a separate counter.
-- Quality changes may reallocate the shadow texture; resize may allocate a new canvas backing store. Peak transient usage during reuploads can exceed steady-state tracked bytes. The host should avoid rapid toggles and unbounded per-frame scene revisions.
+- `gpuBytes` estimates tracked vertex/index, shadow and post-processing target resources; it does not include browser-managed framebuffer allocations or driver overhead. `cpuMs` measures CPU submission, not elapsed GPU execution. `triangles` and `drawCalls` report scene pass work; shadow draws have a separate counter, and fullscreen post passes are not counted.
+- Quality changes may reallocate the shadow texture; resize reallocates post targets (if active) and the canvas backing store. Peak transient usage during reuploads can exceed steady-state tracked bytes. The host should avoid rapid toggles and unbounded per-frame scene revisions.
 - Next: derive actual budgets on target hardware using CPU and GPU timers where available, process memory and representative multi-client runs. Include shadow pass cost, upload bytes per second and 95th percentile frame times. Do not infer performance from software rasterization.
 
 ## Failure boundaries

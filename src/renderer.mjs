@@ -1,9 +1,12 @@
 import { MATERIALS, QUALITY_PRESETS, normalizeConfig, validateScene, validateCamera, validateDimensions } from './contract.mjs';
-import { sceneVertex, sceneFragment, depthVertex, depthFragment, skyVertex, skyFragment } from './shaders.mjs';
+import {
+  sceneVertex, sceneFragment, depthVertex, depthFragment, skyVertex, skyFragment,
+  postVertex, brightFragment, blurFragment, compositeFragment,
+} from './shaders.mjs';
 
 export { QUALITY_PRESETS };
 
-const FOG_COLOR = new Float32Array([0.25, 0.37, 0.49]);
+const FOG_COLOR = new Float32Array([0.21, 0.35, 0.52]);
 const UNIT_Y = [0, 1, 0];
 const GL_BYTES_PER_DEPTH_PIXEL = 4;
 const emptyBounds = () => ({ min: [0,0,0], max: [0,0,0], center: [0,0,0], radius: 1 });
@@ -112,6 +115,12 @@ function destroyMesh(gl, resource) {
   gl.deleteBuffer(resource.vertex);
   gl.deleteBuffer(resource.index);
 }
+function destroyPost(gl, post) {
+  if(!post)return;
+  for(const key of ['sceneFbo','brightFbo','blurAFbo','blurBFbo'])if(post[key])gl.deleteFramebuffer(post[key]);
+  for(const key of ['sceneColor','brightTex','blurATex','blurBTex'])if(post[key])gl.deleteTexture(post[key]);
+  if(post.depth)gl.deleteRenderbuffer(post.depth);
+}
 function upload(gl, mesh) {
   const vao=gl.createVertexArray(),vertex=gl.createBuffer(),index=gl.createBuffer();
   const data={vao,vertex,index};
@@ -166,11 +175,14 @@ export class HdRenderer {
     this.lightOrtho=new Float32Array(16);this.lightVP=new Float32Array(16);
     this.frustum=new Float32Array(24);this.lightFrustum=new Float32Array(24);
     this.opaque=[];this.transparent=[];
+    this.post=null;this.hdrSupported=false;
     this.onLost=(event)=>{
       event.preventDefault();
       if(this.status==='destroyed')return;
       this.status='lost';
       this.resources.clear();this.mainProgram=this.depthProgram=this.skyProgram=null;
+      this.brightProgram=this.blurProgram=this.compositeProgram=null;
+      this.post=null;this.postVao=null;
       this.shadow=null;this.skyVao=null;this.stats.gpuBytes=0;this.stats.shadowMapSize=0;
     };
     this.onRestored=()=>{
@@ -190,9 +202,24 @@ export class HdRenderer {
     const gl=this.gl;
     this.mainProgram=program(gl,sceneVertex,sceneFragment,[
       'uViewProjection','uLightProjection','uShadowMap','uCamera','uSunDirection','uFogColor','uFogDensity','uTime',
-      'uExposure','uAmbientStrength','uMaterialScale','uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uShadowTexel']);
+      'uExposure','uAmbientStrength','uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uDirect','uShadowTexel']);
     this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection']);
-    this.skyProgram=program(gl,skyVertex,skyFragment,['uFogColor','uExposure']);
+    this.skyProgram=program(gl,skyVertex,skyFragment,[
+      'uFogColor','uSunDirection','uCamera','uForward','uRight','uUp','uTanFov','uAspect','uExposure','uDirect']);
+    this.hdrSupported=!!gl.getExtension('EXT_color_buffer_float');
+    if(this.hdrSupported){
+      try {
+        this.brightProgram=program(gl,postVertex,brightFragment,['uScene','uExposure']);
+        this.blurProgram=program(gl,postVertex,blurFragment,['uImage','uDirection']);
+        this.compositeProgram=program(gl,postVertex,compositeFragment,['uScene','uBloom','uExposure','uBloomStrength']);
+        this.postVao=gl.createVertexArray();
+        if(!this.postVao)throw new Error('Unable to allocate post geometry');
+      } catch(error) {
+        this.hdrSupported=false;
+        this.brightProgram=this.blurProgram=this.compositeProgram=null;
+        if(this.postVao){gl.deleteVertexArray(this.postVao);this.postVao=null;}
+      }
+    }
     this.skyVao=gl.createVertexArray();
     if(!this.skyVao)throw new Error('Unable to allocate sky geometry');
     this.createShadow();
@@ -228,9 +255,70 @@ export class HdRenderer {
     } catch(error){if(texture)gl.deleteTexture(texture);if(framebuffer)gl.deleteFramebuffer(framebuffer);throw error;}
     finally {gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);}
   }
+  createPostTargets(width,height){
+    const gl=this.gl;
+    const bw=Math.max(1,width>>1),bh=Math.max(1,height>>1);
+    if(this.post&&this.post.width===width&&this.post.height===height)return;
+    const next={width,height,bloomWidth:bw,bloomHeight:bh};
+    const makeTexture=(w,h)=>{
+      const texture=gl.createTexture();
+      if(!texture)throw new Error('Unable to allocate post texture');
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
+      return texture;
+    };
+    const makeTarget=(texture,depthTexture)=>{
+      const framebuffer=gl.createFramebuffer();
+      if(!framebuffer)throw new Error('Unable to allocate post framebuffer');
+      gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+      if(depthTexture)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depthTexture,0);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+        throw new Error('HD post framebuffer unavailable');
+      }
+      return framebuffer;
+    };
+    try {
+      next.sceneColor=makeTexture(width,height);
+      next.brightTex=makeTexture(bw,bh);
+      next.blurATex=makeTexture(bw,bh);
+      next.blurBTex=makeTexture(bw,bh);
+      next.depth=gl.createRenderbuffer();
+      if(!next.depth)throw new Error('Unable to allocate post depth');
+      gl.bindRenderbuffer(gl.RENDERBUFFER,next.depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,width,height);
+      next.sceneFbo=makeTarget(next.sceneColor,null);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,next.depth);
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+        throw new Error('HD post depth attachment unavailable');
+      }
+      next.brightFbo=makeTarget(next.brightTex,null);
+      next.blurAFbo=makeTarget(next.blurATex,null);
+      next.blurBFbo=makeTarget(next.blurBTex,null);
+      const previous=this.post;
+      this.post=next;
+      if(previous)destroyPost(gl,previous);
+      this.updateMemoryStats();
+    } catch(error) {
+      destroyPost(gl,next);
+      throw error;
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+      gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+    }
+  }
   updateMemoryStats(){
     let bytes=(this.shadow?.size??0)**2*GL_BYTES_PER_DEPTH_PIXEL;
     for(const mesh of this.resources.values())bytes+=mesh.bytes;
+    if(this.post){
+      const p=this.post;
+      bytes+=p.width*p.height*(8+4)+p.bloomWidth*p.bloomHeight*8*3;
+    }
     this.stats.gpuBytes=bytes;this.stats.meshCount=this.resources.size;
     this.stats.shadowMapSize=this.config.shadows?(this.shadow?.size??0):0;
   }
@@ -278,6 +366,14 @@ export class HdRenderer {
     if(this.canvas.width!==w)this.canvas.width=w;
     if(this.canvas.height!==h)this.canvas.height=h;
     this.stats.width=w;this.stats.height=h;
+    if(this.hdrSupported){
+      try {
+        this.createPostTargets(w,h);
+      } catch(error) {
+        if(this.post){destroyPost(this.gl,this.post);this.post=null;}
+        this.hdrSupported=false;
+      }
+    }
   }
   suspend(){
     this.assertAlive();this.suspended=true;
@@ -297,6 +393,13 @@ export class HdRenderer {
     lookAt(this.lightView,eye,focus,Math.abs(sun[1])>0.99?[0,0,1]:UNIT_Y);
     orthographic(this.lightOrtho,r,0.01,r*4.2);
     multiply(this.lightVP,this.lightOrtho,this.lightView);
+    // Snap the shadow frustum to texel increments around the focus point to
+    // keep shadow edges from swimming when the camera moves.
+    const texel=2/Math.max(1,this.shadow?.size??1);
+    const px=this.lightVP[0]*focus[0]+this.lightVP[4]*focus[1]+this.lightVP[8]*focus[2]+this.lightVP[12];
+    const py=this.lightVP[1]*focus[0]+this.lightVP[5]*focus[1]+this.lightVP[9]*focus[2]+this.lightVP[13];
+    this.lightVP[12]+=Math.round(px/texel)*texel-px;
+    this.lightVP[13]+=Math.round(py/texel)*texel-py;
     planes(this.lightFrustum,this.lightVP);
   }
   render(inputCamera,timeSeconds=0){
@@ -332,15 +435,30 @@ export class HdRenderer {
     } else {
       this.lightVP.fill(0);this.lightVP[0]=this.lightVP[5]=this.lightVP[10]=this.lightVP[15]=1;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    const usePost=this.hdrSupported&&!!this.post;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,usePost?this.post.sceneFbo:null);
     gl.viewport(0,0,this.canvas.width,this.canvas.height);
     gl.depthMask(true);
     gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     // Sky is drawn before opaque objects with depth writes disabled.
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);
     gl.useProgram(this.skyProgram.handle);
+    const camUp=camera.up??UNIT_Y;
+    let fx=camera.target[0]-camera.position[0],fy=camera.target[1]-camera.position[1],fz=camera.target[2]-camera.position[2];
+    const fl=Math.hypot(fx,fy,fz);fx/=fl;fy/=fl;fz/=fl;
+    let rx=camUp[1]*fz-camUp[2]*fy,ry=camUp[2]*fx-camUp[0]*fz,rz=camUp[0]*fy-camUp[1]*fx;
+    const rl=Math.hypot(rx,ry,rz);rx/=rl;ry/=rl;rz/=rl;
+    const ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
     gl.uniform3fv(this.skyProgram.u.uFogColor,FOG_COLOR);
+    gl.uniform3fv(this.skyProgram.u.uSunDirection,config.sunDirection);
+    gl.uniform3fv(this.skyProgram.u.uCamera,camera.position);
+    gl.uniform3fv(this.skyProgram.u.uForward,[fx,fy,fz]);
+    gl.uniform3fv(this.skyProgram.u.uRight,[rx,ry,rz]);
+    gl.uniform3fv(this.skyProgram.u.uUp,[ux,uy,uz]);
+    gl.uniform1f(this.skyProgram.u.uTanFov,Math.tan(camera.fov/2));
+    gl.uniform1f(this.skyProgram.u.uAspect,this.canvas.width/this.canvas.height);
     gl.uniform1f(this.skyProgram.u.uExposure,config.exposure);
+    gl.uniform1i(this.skyProgram.u.uDirect,usePost?0:1);
     gl.bindVertexArray(this.skyVao);gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
 
@@ -355,10 +473,10 @@ export class HdRenderer {
     gl.uniform1f(u.uTime,timeSeconds%3600);
     gl.uniform1f(u.uExposure,config.exposure);
     gl.uniform1f(u.uAmbientStrength,config.ambientStrength);
-    gl.uniform1f(u.uMaterialScale,config.materialScale??1);
     gl.uniform1i(u.uMaterials,config.materials?1:0);
     gl.uniform1i(u.uWater,config.water?1:0);
     gl.uniform1i(u.uShadowKernel,useShadows?config.shadowKernel:0);
+    gl.uniform1i(u.uDirect,usePost?0:1);
     gl.uniform2f(u.uShadowTexel,1/this.shadow.size,1/this.shadow.size);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shadow.texture);
     gl.uniform1i(u.uShadowMap,0);
@@ -387,8 +505,46 @@ export class HdRenderer {
       gl.depthMask(true);gl.disable(gl.BLEND);
     }
     gl.bindVertexArray(null);gl.bindTexture(gl.TEXTURE_2D,null);
+    if(usePost)this.renderPost(gl,config);
     stats.frames++;stats.cpuMs=performance.now()-start;
     return stats;
+  }
+  renderPost(gl,config){
+    const p=this.post;
+    gl.bindVertexArray(this.postVao);
+    gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);
+    if(config.bloom){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,p.brightFbo);
+      gl.viewport(0,0,p.bloomWidth,p.bloomHeight);
+      gl.useProgram(this.brightProgram.handle);
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.sceneColor);
+      gl.uniform1i(this.brightProgram.u.uScene,0);
+      gl.uniform1f(this.brightProgram.u.uExposure,config.exposure);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.useProgram(this.blurProgram.handle);
+      gl.uniform1i(this.blurProgram.u.uImage,0);
+      for(let pass=0,source=p.brightTex;pass<2;pass++){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,p.blurAFbo);gl.bindTexture(gl.TEXTURE_2D,source);
+        gl.uniform2f(this.blurProgram.u.uDirection,1/p.bloomWidth,0);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,p.blurBFbo);gl.bindTexture(gl.TEXTURE_2D,p.blurATex);
+        gl.uniform2f(this.blurProgram.u.uDirection,0,1/p.bloomHeight);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        source=p.blurBTex;
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,this.canvas.width,this.canvas.height);
+    gl.useProgram(this.compositeProgram.handle);
+    const u=this.compositeProgram.u;
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.sceneColor);gl.uniform1i(u.uScene,0);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,config.bloom?p.blurBTex:p.sceneColor);gl.uniform1i(u.uBloom,1);
+    gl.uniform1f(u.uExposure,config.exposure);
+    gl.uniform1f(u.uBloomStrength,config.bloom?0.9:0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
+    gl.bindVertexArray(null);
+    gl.depthMask(true);
   }
   disposeGpu(){
     const gl=this.gl;
@@ -398,10 +554,17 @@ export class HdRenderer {
       if(this.mainProgram)gl.deleteProgram(this.mainProgram.handle);
       if(this.depthProgram)gl.deleteProgram(this.depthProgram.handle);
       if(this.skyProgram)gl.deleteProgram(this.skyProgram.handle);
+      if(this.brightProgram)gl.deleteProgram(this.brightProgram.handle);
+      if(this.blurProgram)gl.deleteProgram(this.blurProgram.handle);
+      if(this.compositeProgram)gl.deleteProgram(this.compositeProgram.handle);
       if(this.skyVao)gl.deleteVertexArray(this.skyVao);
+      if(this.postVao)gl.deleteVertexArray(this.postVao);
+      if(this.post)destroyPost(gl,this.post);
     }
-    this.resources.clear();this.shadow=null;this.skyVao=null;
+    this.resources.clear();this.shadow=null;this.skyVao=null;this.post=null;this.postVao=null;
     this.mainProgram=this.depthProgram=this.skyProgram=null;
+    this.brightProgram=this.blurProgram=this.compositeProgram=null;
+    this.hdrSupported=false;
     this.opaque.length=this.transparent.length=0;
     this.stats.gpuBytes=0;this.stats.meshCount=0;this.stats.shadowMapSize=0;
   }

@@ -38,7 +38,8 @@ npm run smoke
 ## What's in this foundation
 
 - Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
-- Original GLSL ES 3.00 shaders: sunlight, cool ambient fill, shadow-map PCF, fog, world-space procedural materials, animated water normals, exposure and tone mapping.
+- Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
+- HDR post-processing on float render targets when available: threshold bloom, separable blur, ACES composite and dithering; automatic direct-render fallback elsewhere.
 - Retained mesh buffers with stable IDs/revisions; indexed triangle draws, material batches, per-mesh frustum culling, transparent object ordering, bounded input budgets.
 - Low / medium / high / ultra presets, configurable render scale, host-controlled frame scheduling, suspend/resume, context loss handling and explicit cleanup.
 - Deterministic procedural landscape, desktop/mobile-responsive viewer, orbit camera, controls and basic counters (not calibrated GPU benchmarks).

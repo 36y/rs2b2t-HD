@@ -61,8 +61,16 @@ try:
             raise RuntimeError(log.value.decode())
         return obj
 
-    for name in ('scene', 'depth', 'sky'):
-        vertex, fragment = shader(0x8B31, sources[name + 'Vertex']), shader(0x8B30, sources[name + 'Fragment'])
+    programs = (
+        ('scene', sources['sceneVertex'], sources['sceneFragment']),
+        ('depth', sources['depthVertex'], sources['depthFragment']),
+        ('sky', sources['skyVertex'], sources['skyFragment']),
+        ('bright', sources['postVertex'], sources['brightFragment']),
+        ('blur', sources['postVertex'], sources['blurFragment']),
+        ('composite', sources['postVertex'], sources['compositeFragment']),
+    )
+    for name, vertex_source, fragment_source in programs:
+        vertex, fragment = shader(0x8B31, vertex_source), shader(0x8B30, fragment_source)
         prog = gl('CreateProgram', u)()
         gl('AttachShader', None, u, u)(prog, vertex)
         gl('AttachShader', None, u, u)(prog, fragment)

@@ -21,6 +21,8 @@ test('version and default quality are stable', () => {
     assert.equal(API_VERSION, 1);
     const config = normalizeConfig();
     assert.equal(config.quality, 'high');
+    assert.equal(config.bloom, true);
+    assert.equal(QUALITY_PRESETS.low.bloom, false);
     assert.equal(config.shadowResolution, QUALITY_PRESETS.high.shadowResolution);
     assert.ok(Object.isFrozen(config));
     assert.ok(Object.isFrozen(config.sunDirection));
@@ -51,6 +53,7 @@ test('configuration rejects invalid, unsupported, or dangerous values', () => {
         [{ quality: ['high'] }, /quality/],
         [{ shdaows: false }, /supported configuration key/],
         [{ shadows: 'yes' }, /shadows/],
+        [{ bloom: 'yes' }, /bloom/],
         [{ shadowResolution: 8192 }, /shadowResolution/],
         [{ shadowResolution: 1000 }, /power of two/],
         [{ shadowKernel: 6 }, /shadowKernel/],

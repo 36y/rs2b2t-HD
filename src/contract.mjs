@@ -28,9 +28,9 @@ export const LIMITS = Object.freeze({
 });
 
 const preset = (quality, shadows, shadowResolution, shadowDistance, shadowKernel,
-    renderScale, maxDrawDistance, fpsLimit, materials, water) => Object.freeze({
+    renderScale, maxDrawDistance, fpsLimit, materials, water, bloom) => Object.freeze({
     quality, shadows, shadowResolution, shadowDistance, shadowKernel,
-    renderScale, maxDrawDistance, fpsLimit, materials, water, fog: true,
+    renderScale, maxDrawDistance, fpsLimit, materials, water, bloom, fog: true,
 });
 
 /**
@@ -38,10 +38,10 @@ const preset = (quality, shadows, shadowResolution, shadowDistance, shadowKernel
  * The renderer/host may reduce activity further if the window is hidden.
  */
 export const QUALITY_PRESETS = Object.freeze({
-    low: preset('low', false, 512, 48, 0, 0.6, 85, 30, false, false),
-    medium: preset('medium', true, 1024, 80, 1, 0.8, 120, 60, true, true),
-    high: preset('high', true, 2048, 125, 1, 1, 200, 60, true, true),
-    ultra: preset('ultra', true, 4096, 160, 2, 1, 250, 60, true, true),
+    low: preset('low', false, 512, 48, 0, 0.6, 85, 30, false, false, false),
+    medium: preset('medium', true, 1024, 80, 1, 0.8, 120, 60, true, true, true),
+    high: preset('high', true, 2048, 125, 1, 1, 200, 60, true, true, true),
+    ultra: preset('ultra', true, 4096, 160, 2, 1, 250, 60, true, true, true),
 });
 
 const ARTISTIC_DEFAULTS = Object.freeze({
@@ -104,7 +104,7 @@ export function normalizeConfig(options = {}, previous = undefined) {
         ...supplied,
         quality,
     };
-    for (const field of ['shadows', 'fog', 'materials', 'water']) {
+    for (const field of ['shadows', 'fog', 'materials', 'water', 'bloom']) {
         if (typeof config[field] !== 'boolean') throw typeError(field, 'a boolean');
     }
     scalar(config.shadowResolution, 'shadowResolution', 128, LIMITS.maxShadowResolution, true);

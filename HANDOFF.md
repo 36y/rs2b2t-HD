@@ -6,6 +6,12 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 
 **NG = rs2b0t = rs2b2t.** These are the same client/codebase, not three different adapters. Source is https://github.com/rs2b2t/rs2b0t; project is https://github.com/36y/rs2b2t-HD. RLHD is a reference: https://github.com/117HD/RLHD. Preserve the client-host boundary. Headless BlackBox must not load graphics.
 
+## Progress since HD-2 (2026-12-30)
+
+- Browser validation passed: `npm run smoke` on Playwright headless Chromium/SwiftShader, plus manual Chrome captures including sun view and forced direct-render fallback. Details in `docs/validation.md`.
+- First visual pass landed: world-space sky/sun, procedural bump normals, improved water reflections, texel-snapped rotated-disk shadow PCF, and optional HDR bloom/ACES post-processing with direct fallback (`bloom` config field added to presets and sandbox).
+- Still foundation-only: no client adapter, no live client validation, no cascade/SSAO/depth-based water refraction yet.
+
 ## Do first
 
 1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.
