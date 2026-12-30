@@ -50,7 +50,7 @@ The adapter keeps a dedicated offscreen WebGL 2 canvas per client, extracts terr
 ## What's in this foundation
 
 - Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
-- Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
+- Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, cascaded texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
 - HDR post-processing on float render targets when available: threshold bloom, separable blur, depth-based screen-space ambient occlusion, ACES composite and dithering; automatic direct-render fallback elsewhere.
 - Retained mesh buffers with stable IDs/revisions; indexed triangle draws, material batches, per-mesh frustum culling, transparent object ordering, bounded input budgets.
 - Optional RGBA texture payloads and per-vertex UVs, alpha-tested cutouts, optional classic-style backface culling, and a separate retained dynamic-mesh snapshot (`setDynamic`) layered over the static scene.

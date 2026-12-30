@@ -23,6 +23,9 @@ test('version and default quality are stable', () => {
     assert.equal(config.quality, 'high');
     assert.equal(config.bloom, true);
     assert.equal(config.ssao, true);
+    assert.equal(config.shadowCascades, 2);
+    assert.equal(QUALITY_PRESETS.low.shadowCascades, 1);
+    assert.equal(QUALITY_PRESETS.ultra.shadowCascades, 3);
     assert.equal(QUALITY_PRESETS.low.bloom, false);
     assert.equal(QUALITY_PRESETS.low.ssao, false);
     assert.equal(QUALITY_PRESETS.medium.ssao, false);
@@ -61,6 +64,8 @@ test('configuration rejects invalid, unsupported, or dangerous values', () => {
         [{ shadowResolution: 8192 }, /shadowResolution/],
         [{ shadowResolution: 1000 }, /power of two/],
         [{ shadowKernel: 6 }, /shadowKernel/],
+        [{ shadowCascades: 0 }, /shadowCascades/],
+        [{ shadowCascades: 4 }, /shadowCascades/],
         [{ renderScale: Infinity }, /renderScale/],
         [{ sunDirection: [0,0,0] }, /sunDirection/],
         [{ sunDirection: [0,NaN,1] }, /sunDirection/],

@@ -82,6 +82,7 @@ export interface Config {
     ssao: boolean;
     shadowResolution: number;
     shadowDistance: number;
+    shadowCascades: 1 | 2 | 3;
     shadowKernel: 0 | 1 | 2;
     renderScale: number;
     maxDrawDistance: number;

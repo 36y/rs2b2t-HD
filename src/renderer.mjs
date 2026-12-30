@@ -28,9 +28,21 @@ function perspective(out, fov, aspect, near, far) {
   out[14]=2*far*near/(near-far);
   return out;
 }
-function orthographic(out, radius, near, far) {
-  out.fill(0); out[0]=out[5]=1/radius;
-  out[10]=-2/(far-near); out[14]=-(far+near)/(far-near); out[15]=1;
+function orthographicBounds(out, minX, maxX, minY, maxY, near, far) {
+  out.fill(0);
+  out[0]=2/(maxX-minX); out[5]=2/(maxY-minY);
+  out[10]=-2/(far-near);
+  out[12]=-(maxX+minX)/(maxX-minX);
+  out[13]=-(maxY+minY)/(maxY-minY);
+  out[14]=-(far+near)/(far-near);
+  out[15]=1;
+  return out;
+}
+function transformPoint(m, x, y, z, out) {
+  out[0]=m[0]*x+m[4]*y+m[8]*z+m[12];
+  out[1]=m[1]*x+m[5]*y+m[9]*z+m[13];
+  out[2]=m[2]*x+m[6]*y+m[10]*z+m[14];
+  out[3]=m[3]*x+m[7]*y+m[11]*z+m[15];
   return out;
 }
 function lookAt(out, eye, target, up=UNIT_Y) {
@@ -210,7 +222,10 @@ export class HdRenderer {
     this.view=new Float32Array(16);this.projection=new Float32Array(16);
     this.vp=new Float32Array(16);this.lightView=new Float32Array(16);
     this.lightOrtho=new Float32Array(16);this.lightVP=new Float32Array(16);
-    this.frustum=new Float32Array(24);this.lightFrustum=new Float32Array(24);
+    this.lightVPs=new Float32Array(48);this.cascadeSplits=new Float32Array(3);
+    this.lightFrustums=[new Float32Array(24),new Float32Array(24),new Float32Array(24)];
+    this.cascadeCount=1;
+    this.frustum=new Float32Array(24);
     this.opaque=[];this.transparent=[];
     this.post=null;this.hdrSupported=false;
     this.onLost=(event)=>{
@@ -240,9 +255,9 @@ export class HdRenderer {
   initialize(){
     const gl=this.gl;
     this.mainProgram=program(gl,sceneVertex,sceneFragment,[
-      'uViewProjection','uLightProjection','uShadowMap','uTexture','uHasTexture','uAlphaTest','uCamera','uSunDirection',
-      'uFogColor','uFogDensity','uTime','uExposure','uAmbientStrength','uOpacity','uMaterial','uMaterials','uWater',
-      'uShadowKernel','uDirect','uShadowTexel']);
+      'uViewProjection','uView','uLightProjection[0]','uShadowMap','uTexture','uHasTexture','uAlphaTest','uCascadeCount',
+      'uCascadeSplits[0]','uCamera','uSunDirection','uFogColor','uFogDensity','uTime','uExposure','uAmbientStrength',
+      'uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uDirect','uShadowTexel']);
     this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection']);
     this.skyProgram=program(gl,skyVertex,skyFragment,[
       'uFogColor','uSunDirection','uCamera','uForward','uRight','uUp','uTanFov','uAspect','uExposure','uDirect']);
@@ -279,29 +294,29 @@ export class HdRenderer {
   createShadow(){
     const gl=this.gl;
     const size=this.config.shadows?Math.min(this.config.shadowResolution,gl.getParameter(gl.MAX_TEXTURE_SIZE)):1;
-    if(this.shadow?.size===size)return;
+    const cascades=this.config.shadows?this.config.shadowCascades:1;
+    if(this.shadow?.size===size&&this.shadow.cascades===cascades)return;
     const texture=gl.createTexture(),framebuffer=gl.createFramebuffer();
     try {
       if(!texture||!framebuffer)throw new Error('Unable to allocate shadow map');
-      gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.DEPTH_COMPONENT24,size,size,cascades,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,texture,0);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,texture,0,0);
       gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
       if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('HD shadow framebuffer unavailable');
       if(gl.getError()!==gl.NO_ERROR)throw new Error('HD shadow texture allocation failed');
-      // Keep an always-sampleable texture, including when shadows are disabled.
       gl.clear(gl.DEPTH_BUFFER_BIT);
       const previous=this.shadow;
-      this.shadow={size,texture,framebuffer};
+      this.shadow={size,cascades,texture,framebuffer};
       if(previous){gl.deleteFramebuffer(previous.framebuffer);gl.deleteTexture(previous.texture);}
       this.updateMemoryStats();
     } catch(error){if(texture)gl.deleteTexture(texture);if(framebuffer)gl.deleteFramebuffer(framebuffer);throw error;}
-    finally {gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D,null);}
+    finally {gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);}
   }
   createPostTargets(width,height){
     const gl=this.gl;
@@ -364,7 +379,7 @@ export class HdRenderer {
     }
   }
   updateMemoryStats(){
-    let bytes=(this.shadow?.size??0)**2*GL_BYTES_PER_DEPTH_PIXEL;
+    let bytes=(this.shadow?.size??0)**2*GL_BYTES_PER_DEPTH_PIXEL*(this.shadow?.cascades??1);
     for(const mesh of this.resources.values())bytes+=mesh.bytes;
     for(const mesh of this.dynamicResources.values())bytes+=mesh.bytes;
     for(const texture of this.textures.values())bytes+=texture.bytes;
@@ -458,24 +473,65 @@ export class HdRenderer {
     this.assertAlive();this.suspended=false;
     if(this.status==='suspended')this.status='ready';
   }
-  prepareLight(camera){
-    const {center,radius}=this.sceneBounds;
-    const distance=this.config.shadowDistance;
-    const r=Math.max(2,Math.min(radius*1.05+1,distance));
-    const focus=radius>distance?camera.target:center;
+  prepareCascades(camera,shadowFar){
+    const n=Math.max(1,Math.min(3,this.config.shadowCascades|0,this.shadow?.cascades??1));
+    this.cascadeCount=n;
+    const near=Math.max(0.001,camera.near);
+    const far=Math.max(near+0.05,Math.min(shadowFar,camera.far,this.config.maxDrawDistance));
+    const pos=camera.position,target=camera.target,camUp=camera.up??UNIT_Y;
+    let fx=target[0]-pos[0],fy=target[1]-pos[1],fz=target[2]-pos[2];
+    const fl=Math.hypot(fx,fy,fz)||1;fx/=fl;fy/=fl;fz/=fl;
+    let rx=camUp[1]*fz-camUp[2]*fy,ry=camUp[2]*fx-camUp[0]*fz,rz=camUp[0]*fy-camUp[1]*fx;
+    const rl=Math.hypot(rx,ry,rz)||1;rx/=rl;ry/=rl;rz/=rl;
+    const ux=ry*fz-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy-ry*fx;
+    const aspect=this.canvas.width/this.canvas.height;
+    const tanFov=Math.tan(camera.fov/2);
     const sun=this.config.sunDirection;
-    const eye=[focus[0]+sun[0]*r*2.1,focus[1]+sun[1]*r*2.1,focus[2]+sun[2]*r*2.1];
-    lookAt(this.lightView,eye,focus,Math.abs(sun[1])>0.99?[0,0,1]:UNIT_Y);
-    orthographic(this.lightOrtho,r,0.01,r*4.2);
-    multiply(this.lightVP,this.lightOrtho,this.lightView);
-    // Snap the shadow frustum to texel increments around the focus point to
-    // keep shadow edges from swimming when the camera moves.
-    const texel=2/Math.max(1,this.shadow?.size??1);
-    const px=this.lightVP[0]*focus[0]+this.lightVP[4]*focus[1]+this.lightVP[8]*focus[2]+this.lightVP[12];
-    const py=this.lightVP[1]*focus[0]+this.lightVP[5]*focus[1]+this.lightVP[9]*focus[2]+this.lightVP[13];
-    this.lightVP[12]+=Math.round(px/texel)*texel-px;
-    this.lightVP[13]+=Math.round(py/texel)*texel-py;
-    planes(this.lightFrustum,this.lightVP);
+    const sunUp=Math.abs(sun[1])>0.99?[0,0,1]:UNIT_Y;
+    const corners=new Float32Array(24);
+    const q=[0,0,0,0];
+    for(let c=0;c<3;c++){
+      if(c>=n){
+        this.lightVPs.set(this.lightVPs.subarray((n-1)*16,n*16),c*16);
+        this.cascadeSplits[c]=far;
+        continue;
+      }
+      const split=c===n-1?far:near*Math.pow(far/near,(c+1)/n);
+      this.cascadeSplits[c]=split;
+      const z0=c===0?near:this.cascadeSplits[c-1];
+      let k=0,cx=0,cy=0,cz=0;
+      for(let iz=0;iz<2;iz++){
+        const z=iz?split:z0,h=z*tanFov,w=h*aspect;
+        for(let iy=-1;iy<=1;iy+=2)for(let ix=-1;ix<=1;ix+=2){
+          const px=pos[0]+fx*z+rx*ix*w+ux*iy*h;
+          const py=pos[1]+fy*z+ry*ix*w+uy*iy*h;
+          const pz=pos[2]+fz*z+rz*ix*w+uz*iy*h;
+          corners[k++]=px;corners[k++]=py;corners[k++]=pz;cx+=px;cy+=py;cz+=pz;
+        }
+      }
+      cx/=8;cy/=8;cz/=8;
+      let radius=0;
+      for(let i=0;i<8;i++){
+        const d=Math.hypot(corners[i*3]-cx,corners[i*3+1]-cy,corners[i*3+2]-cz);
+        if(d>radius)radius=d;
+      }
+      const dist=radius+2;
+      lookAt(this.lightView,[cx+sun[0]*dist,cy+sun[1]*dist,cz+sun[2]*dist],[cx,cy,cz],sunUp);
+      let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,minZ=Infinity,maxZ=-Infinity;
+      for(let i=0;i<8;i++){
+        transformPoint(this.lightView,corners[i*3],corners[i*3+1],corners[i*3+2],q);
+        minX=Math.min(minX,q[0]);maxX=Math.max(maxX,q[0]);
+        minY=Math.min(minY,q[1]);maxY=Math.max(maxY,q[1]);
+        minZ=Math.min(minZ,q[2]);maxZ=Math.max(maxZ,q[2]);
+      }
+      const pad=0.05;
+      const nearZ=Math.max(0.01,-maxZ-pad);
+      const farZ=Math.max(nearZ+0.05,-minZ+pad);
+      orthographicBounds(this.lightOrtho,minX-pad,maxX+pad,minY-pad,maxY+pad,nearZ,farZ);
+      multiply(this.lightVP,this.lightOrtho,this.lightView);
+      this.lightVPs.set(this.lightVP,c*16);
+      planes(this.lightFrustums[c],this.lightVP);
+    }
   }
   render(inputCamera,timeSeconds=0){
     this.assertAlive();
@@ -491,26 +547,34 @@ export class HdRenderer {
     stats.drawCalls=0;stats.shadowDrawCalls=0;stats.triangles=0;stats.visibleMeshes=0;
     const useShadows=config.shadows&&config.shadowKernel>0;
     if(useShadows) {
-      this.prepareLight(camera);
+      this.prepareCascades(camera,config.shadowDistance);
       gl.bindFramebuffer(gl.FRAMEBUFFER,this.shadow.framebuffer);
-      gl.viewport(0,0,this.shadow.size,this.shadow.size);
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);
       gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.useProgram(this.depthProgram.handle);
-      gl.uniformMatrix4fv(this.depthProgram.u.uLightProjection,false,this.lightVP);
       gl.colorMask(false,false,false,false);
       gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.0,1.8);
-      for(const map of [this.resources,this.dynamicResources]){
-        for(const r of map.values()){
-          if(r.opacity<1||r.material===5||!r.count||!inFrustum(r.bounds,this.lightFrustum))continue;
-          gl.bindVertexArray(r.vao);gl.drawElements(gl.TRIANGLES,r.count,gl.UNSIGNED_INT,0);
-          stats.shadowDrawCalls++;
+      for(let c=0;c<this.cascadeCount;c++){
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,this.shadow.texture,0,c);
+        gl.viewport(0,0,this.shadow.size,this.shadow.size);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        this.lightVP.set(this.lightVPs.subarray(c*16,c*16+16));
+        gl.uniformMatrix4fv(this.depthProgram.u.uLightProjection,false,this.lightVP);
+        const frustum=this.lightFrustums[c];
+        for(const map of [this.resources,this.dynamicResources]){
+          for(const r of map.values()){
+            if(r.opacity<1||r.material===5||!r.count||!inFrustum(r.bounds,frustum))continue;
+            gl.bindVertexArray(r.vao);gl.drawElements(gl.TRIANGLES,r.count,gl.UNSIGNED_INT,0);
+            stats.shadowDrawCalls++;
+          }
         }
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
     } else {
-      this.lightVP.fill(0);this.lightVP[0]=this.lightVP[5]=this.lightVP[10]=this.lightVP[15]=1;
+      this.cascadeCount=0;
+      this.cascadeSplits.fill(0);
+      this.lightVPs.fill(0);
+      for(let c=0;c<3;c++)this.lightVPs[c*16]=this.lightVPs[c*16+5]=this.lightVPs[c*16+10]=this.lightVPs[c*16+15]=1;
     }
     const usePost=this.hdrSupported&&!!this.post;
     gl.bindFramebuffer(gl.FRAMEBUFFER,usePost?this.post.sceneFbo:null);
@@ -542,7 +606,10 @@ export class HdRenderer {
     gl.useProgram(this.mainProgram.handle);
     const u=this.mainProgram.u;
     gl.uniformMatrix4fv(u.uViewProjection,false,this.vp);
-    gl.uniformMatrix4fv(u.uLightProjection,false,this.lightVP);
+    gl.uniformMatrix4fv(u.uView,false,this.view);
+    gl.uniformMatrix4fv(u['uLightProjection[0]'],false,this.lightVPs);
+    gl.uniform1i(u.uCascadeCount,useShadows?this.cascadeCount:0);
+    gl.uniform1fv(u['uCascadeSplits[0]'],this.cascadeSplits);
     gl.uniform3fv(u.uCamera,camera.position);
     gl.uniform3fv(u.uSunDirection,config.sunDirection);
     gl.uniform3fv(u.uFogColor,FOG_COLOR);
@@ -555,7 +622,7 @@ export class HdRenderer {
     gl.uniform1i(u.uShadowKernel,useShadows?config.shadowKernel:0);
     gl.uniform1i(u.uDirect,usePost?0:1);
     gl.uniform2f(u.uShadowTexel,1/this.shadow.size,1/this.shadow.size);
-    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.shadow.texture);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.shadow.texture);
     gl.uniform1i(u.uShadowMap,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.whiteTexture);
     gl.uniform1i(u.uTexture,1);

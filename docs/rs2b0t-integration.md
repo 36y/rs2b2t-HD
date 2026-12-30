@@ -25,6 +25,7 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 - Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation (Y and Z flipped; proper rotation, not a mirror).
 - Stable static chunk IDs plus `setDynamic` snapshots; unchanged dynamic entities stay on GPU, changed animation/movement revisions re-upload, removed entities free resources.
 - `ssao` enabled on high/ultra presets with a depth texture from the HDR scene target; the composite applies it before bloom/tonemapping.
+- Cascaded shadow maps (2 layers on high, 3 on ultra; 2D depth array, geometric splits, per-cascade frustum culling) replace the single-map path.
 - Software renderer remains active for picking, entity overlays and instant fallback; HD only replaces `areaGame.data` pixels before overlays draw, so UI, input, minimap and menus behave as before.
 - Toggle: bottom-left button, F8 key, `?hd=0` query or `window.__hdClient.enable()/disable()`. Disable destroys the client renderer and releases its WebGL context; enable recreates it. Context loss falls back to classic and recovers on restore.
 - One renderer/offscreen canvas per client instance; two simultaneous clients were validated independently.
@@ -35,7 +36,7 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 - Static snapshots rebuild on any `world.revision` change (full re-extraction/upload). Dirty-chunk/incremental loc updates and skipping unaffected chunks are next.
 - Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, model normals are flat per face, and animated static `ClientLocAnim` scenery only updates when the world changes.
 - Texture UV mapping approximates classic texture axes with an orthographic projection; visually checked on live scenes but not yet numerically matched to classic pixel sampling.
-- SSAO is a single-pass depth-only composite (no normal buffer), and there are no cascaded shadows or underwater refraction/reflection-of-scene yet. Water uses the animated procedural material + sky approximation, not depth-based absorption.
+- SSAO is a single-pass depth-only composite (no normal buffer), and there is no underwater refraction/reflection-of-scene yet. Water uses the animated procedural material + sky approximation, not depth-based absorption. Cascade splits use a hard transition without blending.
 - Validation used local revision-289 engine/content and SwiftShader; production-server, real-GPU performance, audio and automated input/picking regression are still to be measured.
 
 ## Source audit anchors

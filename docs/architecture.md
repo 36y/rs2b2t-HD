@@ -29,12 +29,12 @@ Separate backend from scene and contract. Future WebGPU work should implement th
 
 ## Passes
 
-1. Directional orthographic depth shadow map with a configurable resolution, texel snapping and rotated-disk PCF sampling. It is a single map, not cascades. Shadow geometry is drawn double-sided.
+1. Cascaded directional orthographic depth shadow maps (1–3 layers in a `TEXTURE_2D_ARRAY`, configured by `shadowCascades`; geometric view-depth splits) with tight light-space frustum fitting, rotated-disk PCF sampling and per-cascade culling. Shadow geometry is drawn double-sided.
 2. World-direction-based sky/sun gradient and depth-tested opaque geometry. Materials add procedural variation and derivative-based normal detail; water uses multi-wave normals and a sky-reflection/fresnel approximation, not a true reflected or refracted scene. Textured meshes sample the bound scene texture with optional alpha cutout; meshes marked `cullBack` use CCW-front backface culling.
 3. Transparent mesh draws, sorted by mesh bounds center.
 4. When `EXT_color_buffer_float` is available, the scene renders to an RGBA16F target with a sampleable depth texture. Bloom is extracted and blurred at half resolution; a composite pass applies depth-based screen-space ambient occlusion (`ssao`), bloom (`bloom`), filmic tone mapping, gamma and dithering. Without float render targets the scene renders directly with in-shader tone mapping and gamma (no SSAO/bloom). Canvas requests antialiasing, which the implementation may not supply.
 
-No real-time ray tracing, light probes, volumetric fog, cascaded shadows, underwater depth refraction or physically based texture pipeline is claimed.
+No real-time ray tracing, light probes, volumetric fog, underwater depth refraction or physically based texture pipeline is claimed.
 
 ## Performance design and measurement
 

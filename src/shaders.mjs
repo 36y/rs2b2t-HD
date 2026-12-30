@@ -32,33 +32,42 @@ layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
 layout(location=3) in vec2 aUv;
 uniform mat4 uViewProjection;
-uniform mat4 uLightProjection;
+uniform mat4 uView;
+uniform mat4 uLightProjection[3];
 out vec3 vPosition;
 out vec3 vNormal;
 out vec3 vColor;
 out vec2 vUv;
-out vec4 vLight;
+out float vViewDepth;
+out vec4 vLight[3];
 void main() {
   vPosition = aPosition;
   vNormal = aNormal;
   vColor = aColor;
   vUv = aUv;
-  vLight = uLightProjection * vec4(aPosition, 1.0);
+  vViewDepth = -(uView * vec4(aPosition, 1.0)).z;
+  vLight[0] = uLightProjection[0] * vec4(aPosition, 1.0);
+  vLight[1] = uLightProjection[1] * vec4(aPosition, 1.0);
+  vLight[2] = uLightProjection[2] * vec4(aPosition, 1.0);
   gl_Position = uViewProjection * vec4(aPosition, 1.0);
 }`;
 
 export const sceneFragment = `#version 300 es
 precision highp float;
+precision highp sampler2DArray;
 in vec3 vPosition;
 in vec3 vNormal;
 in vec3 vColor;
 in vec2 vUv;
-in vec4 vLight;
+in float vViewDepth;
+in vec4 vLight[3];
 out vec4 fragColor;
-uniform sampler2D uShadowMap;
+uniform sampler2DArray uShadowMap;
 uniform sampler2D uTexture;
 uniform int uHasTexture;
 uniform int uAlphaTest;
+uniform int uCascadeCount;
+uniform float uCascadeSplits[3];
 uniform vec3 uCamera;
 uniform vec3 uSunDirection;
 uniform vec3 uFogColor;
@@ -106,8 +115,17 @@ vec3 bumpNormal(vec3 n, vec3 p, float height, float strength) {
     return normalize(max(abs(det),1e-9)*n-strength*grad);
 }
 float shadowVisibility(vec3 n) {
-    if (uShadowKernel == 0) return 1.0;
-    vec3 p = vLight.xyz / vLight.w * 0.5 + 0.5;
+    if (uShadowKernel == 0 || uCascadeCount <= 0) return 1.0;
+    int cascade = 0;
+    if (vViewDepth > uCascadeSplits[0]) cascade = 1;
+    if (uCascadeCount > 2 && vViewDepth > uCascadeSplits[1]) cascade = 2;
+    if (cascade >= uCascadeCount) return 1.0;
+    if (cascade == 1 && vViewDepth > uCascadeSplits[1]) return 1.0;
+    if (cascade == 2 && vViewDepth > uCascadeSplits[2]) return 1.0;
+    vec4 light = vLight[0];
+    if (cascade == 1) light = vLight[1];
+    else if (cascade == 2) light = vLight[2];
+    vec3 p = light.xyz / light.w * 0.5 + 0.5;
     if (p.x <= 0.0 || p.y <= 0.0 || p.x >= 1.0 || p.y >= 1.0 ||
         p.z <= 0.0 || p.z >= 1.0) return 1.0;
     float bias = max(0.0006, 0.0022*(1.0-dot(n,uSunDirection)));
@@ -120,7 +138,7 @@ float shadowVisibility(vec3 n) {
       float r = sqrt(fi / float(samples)) * 1.9;
       float a = float(i) * 2.39996323 + rotation;
       vec2 uv = p.xy + vec2(cos(a), sin(a)) * r * uShadowTexel;
-      float depth = texture(uShadowMap, uv).r;
+      float depth = texture(uShadowMap, vec3(uv, float(cascade))).r;
       visible += step(p.z - bias, depth);
     }
     return mix(visible/float(samples), 1.0, smoothstep(0.88, 1.0, max(abs(p.x*2.0-1.0),abs(p.y*2.0-1.0))));

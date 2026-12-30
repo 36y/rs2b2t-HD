@@ -4,7 +4,7 @@ import { QUALITY_PRESETS } from '../src/contract.mjs';
 const $=id=>document.getElementById(id);
 const canvas=$('view'), viewport=canvas.parentElement;
 const status=$('status');
-const presetDescriptions={low:'Lower rendering cost for modest hardware and multiple clients.',medium:'A lighter balance of detail, shadows and glow.',high:'Detailed surfaces, soft shadows, bloom and atmospheric shading.',ultra:'Highest available shadow detail with full post-processing. More GPU memory and time.'};
+const presetDescriptions={low:'Lower rendering cost for modest hardware and multiple clients.',medium:'A lighter balance of detail, shadows and glow.',high:'Detailed surfaces, cascaded soft shadows, SSAO, bloom and atmospheric shading.',ultra:'Highest available shadow detail with three shadow cascades and full post-processing. More GPU memory and time.'};
 let renderer, camera, paused=false,lastFrame=-Infinity,lastStats=performance.now(),frames=0,cpuTotal=0,lastUploadCount=0;
 let scale=1, frameLimit=60;
 let drag=null;
