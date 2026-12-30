@@ -59,9 +59,14 @@ patchFile(clientTs, (src) => {
   if (!out.includes('attachHdAdapter(this)?.afterWorldRender')) {
     const afterAnchor = /([ \t]*this\.world\?\.renderAll\(this\.camX, this\.camY, this\.camZ, level, this\.camYaw, this\.camPitch\);)(\r?\n)/;
     if (!afterAnchor.test(out)) throw new Error('Client.ts hook anchor not found (upstream source changed?)');
-    out = out.replace(afterAnchor, '$1$2        Pix3D.hdSkipRaster = false;$2        attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);$2');
-  } else if (!out.includes('Pix3D.hdSkipRaster = false;')) {
-    out = out.replace(/([ \t]*)attachHdAdapter\(this\)\?\.afterWorldRender\(this\.world, this\.areaGame, level, Pix3D, HdLocType\);/, '$1Pix3D.hdSkipRaster = false;\n$1attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);');
+    out = out.replace(afterAnchor, '$1$2        Pix3D.hdSkipRaster = false;$2        Model.hdSkipRaster = false;$2        attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);$2');
+  } else {
+    if (!out.includes('Pix3D.hdSkipRaster = false;')) {
+      out = out.replace(/([ \t]*)attachHdAdapter\(this\)\?\.afterWorldRender\(this\.world, this\.areaGame, level, Pix3D, HdLocType\);/, '$1Pix3D.hdSkipRaster = false;\n$1attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);');
+    }
+    if (!out.includes('Model.hdSkipRaster = false;')) {
+      out = out.replace(/([ \t]*)Pix3D\.hdSkipRaster = false;/, '$1Pix3D.hdSkipRaster = false;\n$1Model.hdSkipRaster = false;');
+    }
   }
   const overlaysAnchor = /([ \t]*this\.otherOverlays\(\);)(\r?\n)([ \t]*this\.areaGame\?\.draw\(4, 4\);)/;
   if (!out.includes('afterGameOverlays')) {

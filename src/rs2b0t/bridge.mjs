@@ -17,6 +17,7 @@ const SETTINGS_KEY = 'rs2b2t-hd-settings';
 const WORLD_X = 4 / 765, WORLD_Y = 4 / 503;
 const WORLD_W = 512 / 765, WORLD_H = 334 / 503;
 const MAX_PIXELS = 16_777_216;
+const UI_SENTINEL = 0x01000000;
 
 const QUALITY_CONFIGS = {
   low: {
@@ -107,14 +108,19 @@ function injectStyle() {
 #game-stage > #canvas { z-index: 1; }
 #game-stage > #overlay { z-index: 4 !important; }
 #game-stage > #renderer-off { z-index: 6 !important; }
-#game-stage > canvas#rs2b2t-hd-world, #game-stage > canvas#rs2b2t-hd-ui {
+#game-stage > canvas#rs2b2t-hd-world {
   position: absolute; display: none; pointer-events: none;
   left: ${(WORLD_X * 100).toFixed(6)}%; top: ${(WORLD_Y * 100).toFixed(6)}%;
   width: ${(WORLD_W * 100).toFixed(6)}%; height: ${(WORLD_H * 100).toFixed(6)}%;
   max-width: none; max-height: none;
+  z-index: 2; image-rendering: auto;
 }
-#game-stage > canvas#rs2b2t-hd-world { z-index: 2; image-rendering: auto; }
-#game-stage > canvas#rs2b2t-hd-ui { z-index: 3; image-rendering: pixelated; }
+#game-stage > canvas#rs2b2t-hd-ui {
+  position: absolute; display: none; pointer-events: none;
+  left: 0; top: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none;
+  z-index: 3; image-rendering: pixelated;
+}
 #rs2b2t-hd-toggle {
   position: fixed; left: 10px; bottom: 10px; z-index: 99999;
   font: 12px/1.2 ui-monospace, Menlo, Consolas, monospace;
@@ -481,8 +487,8 @@ function createAdapter(client) {
       width = Math.max(1, Math.floor(width * k));
       height = Math.max(1, Math.floor(height * k));
     }
-    const uiW = Math.max(1, Math.min(8192, Math.round(cssW * dpr)));
-    const uiH = Math.max(1, Math.min(8192, Math.round(cssH * dpr)));
+    const uiW = 765;
+    const uiH = 503;
     if (state.uiCanvas.width !== uiW) state.uiCanvas.width = uiW;
     if (state.uiCanvas.height !== uiH) state.uiCanvas.height = uiH;
     state.renderer.resize(width, height);
@@ -611,6 +617,7 @@ function createAdapter(client) {
       state.classicStart = 0;
     }
     state.stats.rasterSkipped = state.rasterSkipped;
+    if (state.rasterSkipped && areaGame?.data) areaGame.data.fill(UI_SENTINEL);
     if (locTypeClass && state.locTypeClass !== locTypeClass) {
       state.locTypeClass = locTypeClass;
       state.locNameCache = new Map();
@@ -758,6 +765,7 @@ function createAdapter(client) {
       state.stats.status = 'error';
       state.stats.lastError = state.lastError;
       console.warn('[rs2b2t-hd] falling back to classic renderer:', error);
+      if (areaGame?.data) areaGame.data.fill(0);
       destroyRenderer();
       setStatusText();
     }
@@ -786,7 +794,7 @@ function createAdapter(client) {
       const ctx = state.uiCtx;
       ctx.clearRect(0, 0, state.uiCanvas.width, state.uiCanvas.height);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(state.uiScratch, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 0, 0, state.uiCanvas.width, state.uiCanvas.height);
+      ctx.drawImage(state.uiScratch, 0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, 4, 4, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
       state.uiHasContent = true;
     } else if (state.uiHasContent) {
       state.uiCtx.clearRect(0, 0, state.uiCanvas.width, state.uiCanvas.height);
@@ -848,4 +856,5 @@ export function attachHdAdapter(client) {
 export function getHdAdapter(client) {
   return adapters.get(client) ?? null;
 }
+
 
