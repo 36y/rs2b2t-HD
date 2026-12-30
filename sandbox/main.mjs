@@ -20,13 +20,13 @@ function fail(error){status.textContent='Renderer unavailable';status.style.colo
 function resize(){if(!renderer)return;const dpr=Math.min(devicePixelRatio||1,2);renderer.resize(Math.max(1,Math.round(canvas.clientWidth*dpr)),Math.max(1,Math.round(canvas.clientHeight*dpr)));}
 function applyControls(){
   if(!renderer)return;
-  renderer.configure({quality:$('quality').value,shadows:$('shadows').checked,fog:$('fog').checked,materials:$('materials').checked,water:$('water').checked,bloom:$('bloom').checked,renderScale:scale});
+  renderer.configure({quality:$('quality').value,shadows:$('shadows').checked,fog:$('fog').checked,materials:$('materials').checked,water:$('water').checked,bloom:$('bloom').checked,ssao:$('ssao').checked,renderScale:scale});
   resize();
 }
 function choosePreset(){
   const quality=$('quality').value, preset=QUALITY_PRESETS[quality];
   frameLimit=preset.fpsLimit;$('fps').value=String(frameLimit);
-  for(const key of ['shadows','fog','materials','water','bloom'])$(''+key).checked=Boolean(preset[key]);
+  for(const key of ['shadows','fog','materials','water','bloom','ssao'])$(''+key).checked=Boolean(preset[key]);
   scale=preset.renderScale??1;$('scale').value=Math.round(scale*100);$('scale-value').textContent=`${Math.round(scale*100)}%`;
   $('preset-description').textContent=presetDescriptions[quality];applyControls();
 }
@@ -66,7 +66,7 @@ try{
   canvas.addEventListener('webglcontextlost',()=>{status.textContent='Graphics context lost';});
   canvas.addEventListener('webglcontextrestored',()=>{status.textContent='Graphics context restored';resize();suspendState();});
   $('quality').addEventListener('change',choosePreset);
-  for(const key of ['shadows','fog','materials','water','bloom'])$(key).addEventListener('change',()=>renderer.configure({[key]:$(key).checked}));
+  for(const key of ['shadows','fog','materials','water','bloom','ssao'])$(key).addEventListener('change',()=>renderer.configure({[key]:$(key).checked}));
   $('fps').addEventListener('change',()=>{frameLimit=Number($('fps').value);lastFrame=-Infinity;});
   $('scale').addEventListener('input',()=>{scale=Number($('scale').value)/100;$('scale-value').textContent=`${Math.round(scale*100)}%`;renderer.configure({renderScale:scale});resize();});
   $('reset').addEventListener('click',resetCamera);

@@ -51,10 +51,10 @@ The adapter keeps a dedicated offscreen WebGL 2 canvas per client, extracts terr
 
 - Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
 - Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
-- HDR post-processing on float render targets when available: threshold bloom, separable blur, ACES composite and dithering; automatic direct-render fallback elsewhere.
+- HDR post-processing on float render targets when available: threshold bloom, separable blur, depth-based screen-space ambient occlusion, ACES composite and dithering; automatic direct-render fallback elsewhere.
 - Retained mesh buffers with stable IDs/revisions; indexed triangle draws, material batches, per-mesh frustum culling, transparent object ordering, bounded input budgets.
 - Optional RGBA texture payloads and per-vertex UVs, alpha-tested cutouts, optional classic-style backface culling, and a separate retained dynamic-mesh snapshot (`setDynamic`) layered over the static scene.
-- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, camera/coordinate normalization, dynamic animation updates, user toggle and context-loss recovery.
+- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, texture-to-material mapping, procedural water mapping, camera/coordinate normalization, dynamic animation updates, user toggle and context-loss recovery.
 - Low / medium / high / ultra presets, configurable render scale, host-controlled frame scheduling, suspend/resume, context loss handling and explicit cleanup.
 - Deterministic procedural landscape, desktop/mobile-responsive viewer, orbit camera, controls and basic counters (not calibrated GPU benchmarks).
 - Offline contract and fixture regression tests, optional browser smoke script, and a standalone package manifest.

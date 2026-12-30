@@ -78,6 +78,8 @@ export interface Config {
     water: boolean;
     /** HDR bloom on float render targets; ignored where float targets are unavailable. */
     bloom: boolean;
+    /** Screen-space ambient occlusion in the HDR composite; ignored without float targets. */
+    ssao: boolean;
     shadowResolution: number;
     shadowDistance: number;
     shadowKernel: 0 | 1 | 2;

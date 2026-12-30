@@ -149,26 +149,34 @@ void main() {
       float grain=textureNoise(p*12.1,geoN);
       float variation=(macro-0.5)*0.32+((micro-0.5)*0.28+(grain-0.5)*0.10)*detail;
       float bumpStrength=0.0;
+      if(uHasTexture==0) {
+        if(uMaterial==1) {
+          // Ground: low frequency patchiness mixed with dust/grass granularity.
+          base*=1.0+variation*1.5;
+          base=mix(base,base*vec3(1.15,0.95,0.71),smoothstep(0.50,0.79,macro)*0.25);
+        } else if(uMaterial==2) {
+          base*=1.0+variation*2.0;
+        } else if(uMaterial==3) {
+          float fibers=noise(vec2(p.x*8.0+p.z*8.0,p.y*0.6));
+          base*=1.0+(fibers-0.5)*0.35+variation;
+        } else if(uMaterial==4) {
+          base*=1.0+variation*1.8;
+        } else if(uMaterial==6) {
+          base*=1.0+variation;
+        }
+      }
       if(uMaterial==1) {
-        // Ground: low frequency patchiness mixed with dust/grass granularity.
-        base*=1.0+variation*1.5;
-        base=mix(base,base*vec3(1.15,0.95,0.71),smoothstep(0.50,0.79,macro)*0.25);
         bumpStrength=0.17;
       } else if(uMaterial==2) {
-        base*=1.0+variation*2.0;
         roughness=0.65;
         bumpStrength=0.15;
       } else if(uMaterial==3) {
-        float fibers=noise(vec2(p.x*8.0+p.z*8.0,p.y*0.6));
-        base*=1.0+(fibers-0.5)*0.35+variation;
         roughness=0.7;
         bumpStrength=0.13;
       } else if(uMaterial==4) {
-        base*=1.0+variation*1.8;
         roughness=0.92;
         bumpStrength=0.16;
       } else if(uMaterial==6) {
-        base*=1.0+variation;
         roughness=0.2;
         bumpStrength=0.04;
       }
@@ -309,11 +317,65 @@ in vec2 vUv;
 out vec4 fragColor;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
+uniform sampler2D uDepth;
+uniform mat4 uProjection;
+uniform float uNear;
+uniform float uFar;
+uniform float uTanFov;
+uniform float uAspect;
+uniform float uSSAO;
 uniform float uExposure;
 uniform float uBloomStrength;
 ${TONE_GLSL}
+float linearDepth(float d) {
+    float z=d*2.0-1.0;
+    return (2.0*uNear*uFar)/(uFar+uNear-z*(uFar-uNear));
+}
+vec3 viewPos(vec2 uv,float d) {
+    float dist=linearDepth(d);
+    vec2 ndc=uv*2.0-1.0;
+    return vec3(ndc.x*uAspect*uTanFov*dist,ndc.y*uTanFov*dist,-dist);
+}
+float hash12(vec2 p) {
+    return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);
+}
+float ambientOcclusion(vec2 uv,float d) {
+    if(d>=0.99999) return 1.0;
+    vec3 p=viewPos(uv,d);
+    vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+    if(n.z<0.0) n=-n;
+    vec3 up=abs(n.z)<0.999?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);
+    vec3 tangent=normalize(cross(up,n));
+    vec3 bitangent=cross(n,tangent);
+    float angle=hash12(gl_FragCoord.xy)*6.2831853;
+    const int SAMPLES=12;
+    float radius=0.6;
+    float bias=0.025;
+    float occ=0.0;
+    for(int i=0;i<SAMPLES;i++){
+      float fi=float(i);
+      float r=sqrt((fi+0.5)/float(SAMPLES));
+      float theta=fi*2.39996323+angle;
+      vec2 disk=vec2(cos(theta),sin(theta))*r;
+      float z=sqrt(max(0.0,1.0-r*r));
+      vec3 dir=normalize(tangent*disk.x+bitangent*disk.y+n*z);
+      vec3 sp=p+dir*radius*(0.35+0.65*r);
+      vec4 clip=uProjection*vec4(sp,1.0);
+      if(clip.w<=0.0) continue;
+      vec2 suv=clip.xy/clip.w*0.5+0.5;
+      if(suv.x<0.0||suv.x>1.0||suv.y<0.0||suv.y>1.0) continue;
+      float sd=texture(uDepth,suv).r;
+      if(sd>=0.99999) continue;
+      float sceneDist=linearDepth(sd);
+      float sampleDist=-sp.z;
+      float delta=sampleDist-sceneDist;
+      if(delta>bias) occ+=smoothstep(0.0,1.0,radius/max(delta,1e-4));
+    }
+    return clamp(pow(1.0-occ/float(SAMPLES),1.4),0.0,1.0);
+}
 void main() {
-    vec3 color=texture(uScene,vUv).rgb+texture(uBloom,vUv).rgb*uBloomStrength;
+    float ao=uSSAO>0.5?ambientOcclusion(vUv,texture(uDepth,vUv).r):1.0;
+    vec3 color=texture(uScene,vUv).rgb*ao+texture(uBloom,vUv).rgb*uBloomStrength;
     color=tonemap(color,uExposure);
     // Ordered hash dither keeps smooth sky gradients free of 8-bit banding.
     float dither=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;

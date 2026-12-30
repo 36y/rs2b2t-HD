@@ -118,8 +118,7 @@ function destroyMesh(gl, resource) {
 function destroyPost(gl, post) {
   if(!post)return;
   for(const key of ['sceneFbo','brightFbo','blurAFbo','blurBFbo'])if(post[key])gl.deleteFramebuffer(post[key]);
-  for(const key of ['sceneColor','brightTex','blurATex','blurBTex'])if(post[key])gl.deleteTexture(post[key]);
-  if(post.depth)gl.deleteRenderbuffer(post.depth);
+  for(const key of ['sceneColor','brightTex','blurATex','blurBTex','depthTex'])if(post[key])gl.deleteTexture(post[key]);
 }
 function upload(gl, mesh) {
   const vao=gl.createVertexArray(),vertex=gl.createBuffer(),index=gl.createBuffer();
@@ -252,7 +251,8 @@ export class HdRenderer {
       try {
         this.brightProgram=program(gl,postVertex,brightFragment,['uScene','uExposure']);
         this.blurProgram=program(gl,postVertex,blurFragment,['uImage','uDirection']);
-        this.compositeProgram=program(gl,postVertex,compositeFragment,['uScene','uBloom','uExposure','uBloomStrength']);
+        this.compositeProgram=program(gl,postVertex,compositeFragment,[
+          'uScene','uBloom','uDepth','uProjection','uNear','uFar','uTanFov','uAspect','uSSAO','uExposure','uBloomStrength']);
         this.postVao=gl.createVertexArray();
         if(!this.postVao)throw new Error('Unable to allocate post geometry');
       } catch(error) {
@@ -319,6 +319,17 @@ export class HdRenderer {
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.HALF_FLOAT,null);
       return texture;
     };
+    const makeDepthTexture=(w,h)=>{
+      const texture=gl.createTexture();
+      if(!texture)throw new Error('Unable to allocate post depth texture');
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,w,h,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+      return texture;
+    };
     const makeTarget=(texture,depthTexture)=>{
       const framebuffer=gl.createFramebuffer();
       if(!framebuffer)throw new Error('Unable to allocate post framebuffer');
@@ -335,15 +346,8 @@ export class HdRenderer {
       next.brightTex=makeTexture(bw,bh);
       next.blurATex=makeTexture(bw,bh);
       next.blurBTex=makeTexture(bw,bh);
-      next.depth=gl.createRenderbuffer();
-      if(!next.depth)throw new Error('Unable to allocate post depth');
-      gl.bindRenderbuffer(gl.RENDERBUFFER,next.depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,width,height);
-      next.sceneFbo=makeTarget(next.sceneColor,null);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,next.depth);
-      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
-        throw new Error('HD post depth attachment unavailable');
-      }
+      next.depthTex=makeDepthTexture(width,height);
+      next.sceneFbo=makeTarget(next.sceneColor,next.depthTex);
       next.brightFbo=makeTarget(next.brightTex,null);
       next.blurAFbo=makeTarget(next.blurATex,null);
       next.blurBFbo=makeTarget(next.blurBTex,null);
@@ -357,7 +361,6 @@ export class HdRenderer {
     } finally {
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.bindTexture(gl.TEXTURE_2D,null);
-      gl.bindRenderbuffer(gl.RENDERBUFFER,null);
     }
   }
   updateMemoryStats(){
@@ -602,11 +605,11 @@ export class HdRenderer {
     }
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
-    if(usePost)this.renderPost(gl,config);
+    if(usePost)this.renderPost(gl,config,camera,far);
     stats.frames++;stats.cpuMs=performance.now()-start;
     return stats;
   }
-  renderPost(gl,config){
+  renderPost(gl,config,camera,far){
     const p=this.post;
     gl.bindVertexArray(this.postVao);
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);
@@ -636,6 +639,13 @@ export class HdRenderer {
     const u=this.compositeProgram.u;
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.sceneColor);gl.uniform1i(u.uScene,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,config.bloom?p.blurBTex:p.sceneColor);gl.uniform1i(u.uBloom,1);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,p.depthTex);gl.uniform1i(u.uDepth,2);
+    gl.uniformMatrix4fv(u.uProjection,false,this.projection);
+    gl.uniform1f(u.uNear,camera.near);
+    gl.uniform1f(u.uFar,far);
+    gl.uniform1f(u.uTanFov,Math.tan(camera.fov/2));
+    gl.uniform1f(u.uAspect,this.canvas.width/this.canvas.height);
+    gl.uniform1f(u.uSSAO,config.ssao?1:0);
     gl.uniform1f(u.uExposure,config.exposure);
     gl.uniform1f(u.uBloomStrength,config.bloom?0.9:0);
     gl.drawArrays(gl.TRIANGLES,0,3);

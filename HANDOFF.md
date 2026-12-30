@@ -12,7 +12,8 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 - First visual pass landed: world-space sky/sun, procedural bump normals, improved water reflections, texel-snapped rotated-disk shadow PCF, and optional HDR bloom/ACES post-processing with direct fallback (`bloom` config field added to presets and sandbox).
 - **HD-3 thin adapter landed and validated against real local RuneScape scenes** (LostCityRS revision-289 engine/content, rs2b0t client `1e29d57`, headless Chrome/SwiftShader): terrain/walls/decor/scenery/dynamic entities extracted, client palette/texture atlas conversion, camera/projection parity, static/dynamic GPU resource retention, software fallback + picking retained, F8/button toggle, context-loss recovery, two simultaneous clients. See `docs/validation.md` and `docs/rs2b0t-integration.md`.
 - Renderer contract extended incrementally: optional `uvs`/`textureId`/`alphaTest`/`cullBack`, `Scene.textures`, and `setDynamic(meshes)` retained dynamic snapshot.
-- Still pending: SSAO, cascaded shadows, water refraction/classification, full material mapping, animated textures, per-face alpha, picking extraction (classic pass still runs in HD), dirty-chunk static updates, real-GPU benchmarks and production-server validation.
+- Visual follow-up landed: depth-based SSAO in the HDR composite (`ssao` config, high/ultra), texture-ID material classification (stone/wood/foliage/metal/water) and procedural water mapping for water floor textures, preserving original albedo.
+- Still pending: cascaded shadows, underwater refraction/reflection-of-scene, animated texture refresh, per-face alpha, picking extraction (classic pass still runs in HD), dirty-chunk static updates, real-GPU benchmarks and production-server validation.
 
 ## Do first
 

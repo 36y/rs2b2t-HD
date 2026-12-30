@@ -21,8 +21,10 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 
 - Terrain (QuickGround/Ground), walls/wall decor, ground decor, ground objects, scenery sprites and dynamic entities (players, NPCs, projectiles, spot anims) extracted from the loaded client scene.
 - Client palette colors (16-bit HSL through `Pix3D.colourTable`) converted to linear RGB; model/texture-face thresholds; original 64×64 Pix8 textures packed into a linear RGBA atlas with transparent-texel cutouts.
-- Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation.
+- Texture IDs classified into renderer materials (stone/wood/foliage/metal/water) so textured surfaces keep original albedo but gain bump/roughness/specular response; water overlay textures route to the animated procedural water material.
+- Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation (Y and Z flipped; proper rotation, not a mirror).
 - Stable static chunk IDs plus `setDynamic` snapshots; unchanged dynamic entities stay on GPU, changed animation/movement revisions re-upload, removed entities free resources.
+- `ssao` enabled on high/ultra presets with a depth texture from the HDR scene target; the composite applies it before bloom/tonemapping.
 - Software renderer remains active for picking, entity overlays and instant fallback; HD only replaces `areaGame.data` pixels before overlays draw, so UI, input, minimap and menus behave as before.
 - Toggle: bottom-left button, F8 key, `?hd=0` query or `window.__hdClient.enable()/disable()`. Disable destroys the client renderer and releases its WebGL context; enable recreates it. Context loss falls back to classic and recovers on restore.
 - One renderer/offscreen canvas per client instance; two simultaneous clients were validated independently.
@@ -33,7 +35,7 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 - Static snapshots rebuild on any `world.revision` change (full re-extraction/upload). Dirty-chunk/incremental loc updates and skipping unaffected chunks are next.
 - Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, model normals are flat per face, and animated static `ClientLocAnim` scenery only updates when the world changes.
 - Texture UV mapping approximates classic texture axes with an orthographic projection; visually checked on live scenes but not yet numerically matched to classic pixel sampling.
-- Water is not yet classified into the water material; ground/model textures are rendered as terrain/plain materials. No SSAO, cascaded shadows, refraction, or material classification yet.
+- SSAO is a single-pass depth-only composite (no normal buffer), and there are no cascaded shadows or underwater refraction/reflection-of-scene yet. Water uses the animated procedural material + sky approximation, not depth-based absorption.
 - Validation used local revision-289 engine/content and SwiftShader; production-server, real-GPU performance, audio and automated input/picking regression are still to be measured.
 
 ## Source audit anchors

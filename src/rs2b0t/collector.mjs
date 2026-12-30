@@ -14,6 +14,23 @@ for (let i = 0; i < 256; i++) {
   const v = i / 255;
   linearLut[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 }
+const WATER_BASE = [linearLut[0x4d], linearLut[0x95], linearLut[0x9c]];
+const WATER_TEXTURES = new Set([1, 17, 24, 25]);
+const MATERIAL_BY_TEXTURE = new Map([
+  [0, 'wood'], [1, 'water'], [2, 'stone'], [3, 'wood'], [4, 'wood'], [5, 'wood'], [6, 'stone'],
+  [7, 'stone'], [8, 'foliage'], [9, 'wood'], [10, 'foliage'], [11, 'foliage'],
+  [12, 'wood'], [13, 'plain'], [14, 'plain'], [15, 'stone'], [16, 'wood'],
+  [17, 'water'], [18, 'wood'], [19, 'plain'], [20, 'plain'], [21, 'stone'],
+  [22, 'wood'], [23, 'stone'], [24, 'water'], [25, 'water'], [26, 'foliage'],
+  [27, 'stone'], [28, 'stone'], [29, 'wood'], [30, 'foliage'], [31, 'plain'],
+  [32, 'wood'], [33, 'foliage'], [34, 'foliage'], [35, 'stone'], [36, 'stone'],
+  [37, 'metal'], [38, 'plain'], [39, 'plain'], [40, 'foliage'], [41, 'foliage'],
+  [42, 'foliage'], [43, 'foliage'], [44, 'stone'], [45, 'wood'], [46, 'stone'],
+  [47, 'stone'], [48, 'stone'], [49, 'plain'],
+]);
+export function textureMaterial(id) {
+  return MATERIAL_BY_TEXTURE.get(id) ?? 'plain';
+}
 const shadeLut = Array.from({ length: 128 }, (_, i) => {
   const factor = i < 64 ? 1 : 0.82;
   const c = linearLut[Math.round(factor * 255)];
@@ -173,7 +190,9 @@ function addModel(store, m, place, chunk, ctx) {
       const texIdx = rt >> 2;
       const texId = m.faceColour ? (m.faceColour[f] | 0) : -1;
       const textured = texId >= 0 && texId < ctx.atlas.count && ctx.atlas.present[texId];
-      const builder = store.get(chunk, 'plain', textured);
+      const texMaterial = textureMaterial(texId);
+      const material = textured ? (texMaterial === 'water' ? 'plain' : texMaterial) : 'plain';
+      const builder = store.get(chunk, material, textured);
       let colA, colB, colC;
       if (type === 3) {
         const c = shadeColor(m.faceColourA?.[f] ?? 0);
@@ -254,23 +273,28 @@ function addQuickGround(store, world, pix3d, atlas, level, x, z, ground, chunk) 
     heightNormal(world, level, x, z + 1),
   ];
   const tex = ground.texture | 0;
-  const textured = tex >= 0 && tex < atlas.count && atlas.present[tex] !== 0;
-  const builder = store.get(chunk, textured ? 'plain' : 'terrain', textured);
+  const hasTex = tex >= 0 && tex < atlas.count && atlas.present[tex] !== 0;
+  const water = hasTex && WATER_TEXTURES.has(tex);
+  const textured = hasTex && !water;
+  const material = water ? 'water' : textured ? textureMaterial(tex) : 'terrain';
+  const builder = store.get(chunk, material, textured);
   const colors = [ground.colourSW, ground.colourSE, ground.colourNE, ground.colourNW];
-  if (!textured && colors[0] === 12345678 && colors[2] === 12345678) return;
-  const col = colors.map((v) => textured ? shadeColor(v) : paletteColor(pix3d, v));
+  if (!hasTex && colors[0] === 12345678 && colors[2] === 12345678) return;
+  const col = water
+    ? colors.map(() => WATER_BASE)
+    : colors.map((v) => textured ? shadeColor(v) : paletteColor(pix3d, v));
   const uvs = textured ? [
     atlasUv(0, 0, tex), atlasUv(1, 0, tex), atlasUv(1, 1, tex), atlasUv(0, 1, tex),
   ] : null;
   const put = (i) => builder.vertex(P[i][0], P[i][1], P[i][2], N[i][0], N[i][1], N[i][2], col[i] ?? [1, 1, 1], uvs?.[i][0], uvs?.[i][1]);
   // Same triangle split and order as World.renderQuickGround.
-  if (textured || colors[2] !== 12345678) {
+  if (textured || water || colors[2] !== 12345678) {
     const a = put(2), b = put(3), c = put(1);
-    if (!textured || col[2]) builder.i.push(a, b, c);
+    if (textured || water || col[2]) builder.i.push(a, b, c);
   }
-  if (textured || colors[0] !== 12345678) {
+  if (textured || water || colors[0] !== 12345678) {
     const a = put(0), b = put(1), c = put(3);
-    if (!textured || col[0]) builder.i.push(a, b, c);
+    if (textured || water || col[0]) builder.i.push(a, b, c);
   }
 }
 
@@ -281,11 +305,16 @@ function addGround(store, world, pix3d, atlas, level, tileX, tileZ, ground, chun
     const ia = ground.faceVertexA[f], ib = ground.faceVertexB[f], ic = ground.faceVertexC[f];
     if (ia < 0 || ib < 0 || ic < 0 || ia >= vx.length || ib >= vx.length || ic >= vx.length) continue;
     const texId = ground.faceTexture ? (ground.faceTexture[f] | 0) : -1;
-    const textured = texId >= 0 && texId < atlas.count && atlas.present[texId] !== 0;
-    if (!textured && ground.faceColourA[f] === 12345678) continue;
-    const builder = store.get(chunk, textured ? 'plain' : 'terrain', textured);
+    const hasTex = texId >= 0 && texId < atlas.count && atlas.present[texId] !== 0;
+    const water = hasTex && WATER_TEXTURES.has(texId);
+    const textured = hasTex && !water;
+    if (!hasTex && ground.faceColourA[f] === 12345678) continue;
+    const material = water ? 'water' : textured ? textureMaterial(texId) : 'terrain';
+    const builder = store.get(chunk, material, textured);
     let colA, colB, colC;
-    if (textured) {
+    if (water) {
+      colA = colB = colC = WATER_BASE;
+    } else if (textured) {
       colA = shadeColor(ground.faceColourA[f]);
       colB = shadeColor(ground.faceColourB[f]);
       colC = shadeColor(ground.faceColourC[f]);

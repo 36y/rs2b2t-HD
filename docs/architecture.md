@@ -32,9 +32,9 @@ Separate backend from scene and contract. Future WebGPU work should implement th
 1. Directional orthographic depth shadow map with a configurable resolution, texel snapping and rotated-disk PCF sampling. It is a single map, not cascades. Shadow geometry is drawn double-sided.
 2. World-direction-based sky/sun gradient and depth-tested opaque geometry. Materials add procedural variation and derivative-based normal detail; water uses multi-wave normals and a sky-reflection/fresnel approximation, not a true reflected or refracted scene. Textured meshes sample the bound scene texture with optional alpha cutout; meshes marked `cullBack` use CCW-front backface culling.
 3. Transparent mesh draws, sorted by mesh bounds center.
-4. When `EXT_color_buffer_float` is available, the scene renders to an RGBA16F target, bloom is extracted and blurred at half resolution, and a composite pass applies bloom, filmic tone mapping, gamma and dithering (controlled by the `bloom` config field). Without float render targets the scene renders directly with in-shader tone mapping and gamma. Canvas requests antialiasing, which the implementation may not supply.
+4. When `EXT_color_buffer_float` is available, the scene renders to an RGBA16F target with a sampleable depth texture. Bloom is extracted and blurred at half resolution; a composite pass applies depth-based screen-space ambient occlusion (`ssao`), bloom (`bloom`), filmic tone mapping, gamma and dithering. Without float render targets the scene renders directly with in-shader tone mapping and gamma (no SSAO/bloom). Canvas requests antialiasing, which the implementation may not supply.
 
-No real-time ray tracing, light probes, volumetric fog, SSAO, cascaded shadows, or physically based texture pipeline is claimed.
+No real-time ray tracing, light probes, volumetric fog, cascaded shadows, underwater depth refraction or physically based texture pipeline is claimed.
 
 ## Performance design and measurement
 
@@ -50,7 +50,7 @@ No real-time ray tracing, light probes, volumetric fog, SSAO, cascaded shadows, 
 
 - `camera.mjs` converts the client's 128-units-per-tile, negative-Y-altitude camera and 512×334 software projection into the renderer's Y-up right-handed camera (Y and Z flipped to preserve handedness/orientation).
 - `textures.mjs` packs the client's decoded Pix8 textures into a 512×512 linear RGBA atlas and preserves zero-texel transparency as alpha cutout.
-- `collector.mjs` chunks static terrain (QuickGround/Ground), walls, decor, ground decor/objects and scenery into per-material/per-chunk meshes, with stable IDs and palette/texture conversion. Dynamic entities are extracted per entity with cached signatures and revisions; only changed entities upload.
+- `collector.mjs` chunks static terrain (QuickGround/Ground), walls, decor, ground decor/objects and scenery into per-material/per-chunk meshes, with stable IDs and palette/texture conversion. Texture IDs map to renderer materials (stone/wood/foliage/metal/water) so textured surfaces keep their original albedo while gaining roughness, bump and specular response; water floor textures (water/animated/gungy/fountain) route to the procedural water material. Dynamic entities are extracted per entity with cached signatures and revisions; only changed entities upload.
 - `bridge.mjs` owns one offscreen WebGL 2 canvas/renderer per client, reads back the rendered viewport into the existing `areaGame` pixel map before classic overlays draw, keeps the original software pass active for picking/fallback, and exposes the F8/button toggle, context-loss handling and diagnostics.
 
 The software scene pass still runs every frame in HD mode as the picking source and fallback; removing that CPU cost (extracting classic picking separately) is future work.

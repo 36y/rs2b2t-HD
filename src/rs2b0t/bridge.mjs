@@ -13,7 +13,7 @@ const QUALITY = {
   quality: 'high',
   shadows: true,
   fog: true,
-  materials: false,
+  materials: true,
   water: true,
   bloom: true,
   shadowResolution: 2048,
