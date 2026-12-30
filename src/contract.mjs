@@ -51,6 +51,10 @@ const ARTISTIC_DEFAULTS = Object.freeze({
     exposure: 1,
     sunDirection: Object.freeze([-0.35, 0.85, 0.4]), // point toward light
     ambientStrength: 0.55,
+    sunColor: Object.freeze([1.0, 0.92, 0.80]),
+    fogColor: Object.freeze([0.24, 0.37, 0.53]),
+    ambientSkyColor: Object.freeze([0.55, 0.70, 0.90]),
+    ambientGroundColor: Object.freeze([0.42, 0.37, 0.30]),
 });
 
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -128,6 +132,14 @@ export function normalizeConfig(options = {}, previous = undefined) {
         throw rangeError('sunDirection', 'a non-zero vector of finite length');
     }
     config.sunDirection = Object.freeze(Array.from(config.sunDirection, (v) => v / sunLength));
+    for (const field of ['sunColor', 'fogColor', 'ambientSkyColor', 'ambientGroundColor']) {
+        const v = config[field];
+        if (!vector3(v)) throw typeError(field, 'a finite 3-vector');
+        if (v[0] < 0 || v[0] > 4 || v[1] < 0 || v[1] > 4 || v[2] < 0 || v[2] > 4) {
+            throw rangeError(field, 'values in [0, 4]');
+        }
+        config[field] = Object.freeze(Array.from(v));
+    }
     return Object.freeze(config);
 }
 
@@ -139,7 +151,7 @@ function numericArray(array, name, length) {
 /** Validate one mesh without allocating additional geometry. */
 export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
     if (!object(mesh)) throw typeError(path, 'a mesh object');
-    const { id, positions, normals, colors, indices, material, opacity, revision, uvs, textureId, alphaTest, cullBack } = mesh;
+    const { id, positions, normals, colors, indices, material, opacity, revision, uvs, textureId, alphaTest, cullBack, splatUvs, splatTextureId } = mesh;
     if (typeof id !== 'string' || id.trim() === '' || id.length > 128) {
         throw typeError(`${path}.id`, 'a non-empty string of at most 128 characters');
     }
@@ -164,6 +176,21 @@ export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
     if (textureId !== undefined && (typeof textureId !== 'string' || textureId.trim() === '' || textureId.length > 128)) {
         throw typeError(`${path}.textureId`, 'a non-empty string of at most 128 characters');
     }
+    if ((splatUvs === undefined) !== (splatTextureId === undefined)) {
+        throw typeError(`${path}.splatUvs`, 'splatUvs and splatTextureId supplied together');
+    }
+    if (splatUvs !== undefined) {
+        if (!(splatUvs instanceof Float32Array)) throw typeError(`${path}.splatUvs`, 'a Float32Array');
+        if (splatUvs.length !== (positions.length / 3) * 2) {
+            throw rangeError(`${path}.splatUvs`, 'exactly two UV values per vertex');
+        }
+        for (let i = 0; i < splatUvs.length; i += 1) {
+            if (!finite(splatUvs[i])) throw typeError(`${path}.splatUvs[${i}]`, 'a finite coordinate');
+        }
+    }
+    if (splatTextureId !== undefined && (typeof splatTextureId !== 'string' || splatTextureId.trim() === '' || splatTextureId.length > 128)) {
+        throw typeError(`${path}.splatTextureId`, 'a non-empty string of at most 128 characters');
+    }
     if (alphaTest !== undefined && typeof alphaTest !== 'boolean') {
         throw typeError(`${path}.alphaTest`, 'a boolean');
     }
@@ -175,7 +202,7 @@ export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
         throw rangeError(`${path}.indices`, `a non-empty triangle list with at most ${limits.maxIndices} indices`);
     }
     const bytes = positions.byteLength + normals.byteLength + colors.byteLength + indices.byteLength
-        + (uvs?.byteLength ?? 0);
+        + (uvs?.byteLength ?? 0) + (splatUvs?.byteLength ?? 0);
     if (bytes > limits.maxSceneBytes) throw rangeError(path, `at most ${limits.maxSceneBytes} geometry bytes`);
     if (!MATERIALS.includes(material)) throw rangeError(`${path}.material`, MATERIALS.join(', '));
     if (opacity !== undefined) scalar(opacity, `${path}.opacity`, 0, 1);
@@ -245,7 +272,8 @@ export function validateScene(scene, limits = LIMITS) {
         vertices += mesh.positions.length / 3;
         indices += mesh.indices.length;
         bytes += mesh.positions.byteLength + mesh.normals.byteLength
-            + mesh.colors.byteLength + mesh.indices.byteLength + (mesh.uvs?.byteLength ?? 0);
+            + mesh.colors.byteLength + mesh.indices.byteLength + (mesh.uvs?.byteLength ?? 0)
+            + (mesh.splatUvs?.byteLength ?? 0);
         if (vertices > limits.maxVertices) throw rangeError('scene', `at most ${limits.maxVertices} total vertices`);
         if (indices > limits.maxIndices) throw rangeError('scene', `at most ${limits.maxIndices} total indices`);
         if (bytes > limits.maxSceneBytes) throw rangeError('scene', `at most ${limits.maxSceneBytes} geometry bytes`);

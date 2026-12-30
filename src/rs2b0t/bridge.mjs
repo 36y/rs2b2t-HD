@@ -9,6 +9,9 @@ import {
 
 const adapters = new WeakMap();
 const STORAGE_KEY = 'rs2b2t-hd';
+const SUPERSAMPLE = 2;
+const RENDER_WIDTH = VIEWPORT_WIDTH * SUPERSAMPLE;
+const RENDER_HEIGHT = VIEWPORT_HEIGHT * SUPERSAMPLE;
 const QUALITY = {
   quality: 'high',
   shadows: true,
@@ -22,11 +25,43 @@ const QUALITY = {
   renderScale: 1,
   maxDrawDistance: 45,
   fpsLimit: 0,
-  fogDensity: 0.008,
-  exposure: 1.15,
-  ambientStrength: 0.82,
+  fogDensity: 0.006,
+  exposure: 1.0,
+  ambientStrength: 0.85,
   sunDirection: [-0.35, 0.86, 0.35],
 };
+const ENVIRONMENTS = {
+  temperate: {
+    sunColor: [1.0, 0.93, 0.82], fogColor: [0.24, 0.37, 0.53],
+    ambientSkyColor: [0.55, 0.72, 0.92], ambientGroundColor: [0.42, 0.38, 0.30],
+    exposure: 1.12, fogDensity: 0.006,
+  },
+  desert: {
+    sunColor: [1.0, 0.91, 0.76], fogColor: [0.52, 0.44, 0.31],
+    ambientSkyColor: [0.72, 0.70, 0.62], ambientGroundColor: [0.52, 0.42, 0.28],
+    exposure: 1.08, fogDensity: 0.004,
+  },
+  swamp: {
+    sunColor: [0.94, 0.93, 0.80], fogColor: [0.24, 0.33, 0.25],
+    ambientSkyColor: [0.46, 0.60, 0.52], ambientGroundColor: [0.30, 0.34, 0.22],
+    exposure: 1.06, fogDensity: 0.009,
+  },
+  north: {
+    sunColor: [0.98, 0.94, 0.87], fogColor: [0.27, 0.39, 0.55],
+    ambientSkyColor: [0.52, 0.68, 0.90], ambientGroundColor: [0.38, 0.38, 0.35],
+    exposure: 1.08, fogDensity: 0.006,
+  },
+};
+function chooseEnvironment(client) {
+  const p = client.localPlayer;
+  if (!p) return 'temperate';
+  const x = (p.x >> 7) + (client.mapBuildBaseX | 0);
+  const z = (p.z >> 7) + (client.mapBuildBaseZ | 0);
+  if (x >= 3250 && z >= 3000 && z <= 3320) return 'desert';
+  if (x < 3195 && z >= 3000 && z < 3260) return 'swamp';
+  if (z >= 3460) return 'north';
+  return 'temperate';
+}
 
 function injectStyle() {
   if (document.getElementById('rs2b2t-hd-style')) return;
@@ -66,16 +101,17 @@ function createAdapter(client) {
     lastRevision: -1,
     lastLevel: -1,
     dynamicCache: createDynamicCache(),
-    pixels: new Uint8Array(VIEWPORT_WIDTH * VIEWPORT_HEIGHT * 4),
+    pixels: new Uint8Array(RENDER_WIDTH * RENDER_HEIGHT * 4),
     stats: {
       api: API_VERSION, enabled, failed: false, status: 'idle',
       drawCalls: 0, shadowDrawCalls: 0, triangles: 0, visibleMeshes: 0,
       cpuMs: 0, frameMs: 0, gpuBytes: 0, meshCount: 0,
       staticMs: 0, dynamicMs: 0, staticMeshes: 0, dynamicMeshes: 0,
-      frame: 0, lastError: null,
+      frame: 0, lastError: null, environment: 'temperate',
     },
     ui: null,
     lastUiUpdate: 0,
+    environment: null,
   };
 
   function persist() {
@@ -137,10 +173,10 @@ function createAdapter(client) {
   function ensureRenderer() {
     if (state.renderer) return;
     const canvas = document.createElement('canvas');
-    canvas.width = VIEWPORT_WIDTH;
-    canvas.height = VIEWPORT_HEIGHT;
+    canvas.width = RENDER_WIDTH;
+    canvas.height = RENDER_HEIGHT;
     const renderer = new HdRenderer(canvas, QUALITY);
-    renderer.resize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+    renderer.resize(RENDER_WIDTH, RENDER_HEIGHT);
     state.canvas = canvas;
     state.renderer = renderer;
     state.staticDirty = true;
@@ -183,6 +219,12 @@ function createAdapter(client) {
         state.paletteSource = pix3d.texPal;
         state.staticDirty = true;
       }
+      const envName = chooseEnvironment(state.client);
+      if (envName !== state.environment) {
+        state.environment = envName;
+        state.stats.environment = envName;
+        try { state.renderer.configure(ENVIRONMENTS[envName] ?? ENVIRONMENTS.temperate); } catch {}
+      }
       const revision = world.revision ?? 0;
       if (state.staticDirty || state.lastWorld !== world || state.lastRevision !== revision || state.lastLevel !== maxLevel) {
         const t0 = performance.now();
@@ -203,16 +245,24 @@ function createAdapter(client) {
       const frameStart = performance.now();
       const stats = state.renderer.render(camera, performance.now() / 1000);
       const gl = state.renderer.gl;
-      gl.readPixels(0, 0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, state.pixels);
+      gl.readPixels(0, 0, RENDER_WIDTH, RENDER_HEIGHT, gl.RGBA, gl.UNSIGNED_BYTE, state.pixels);
       const dst = areaGame.data;
       const src = state.pixels;
+      // Box-filter the supersampled frame into the 512x334 software surface.
       for (let y = 0; y < VIEWPORT_HEIGHT; y++) {
-        const sy = VIEWPORT_HEIGHT - 1 - y;
-        let s = sy * VIEWPORT_WIDTH * 4;
         let d = y * VIEWPORT_WIDTH;
+        const sy0 = RENDER_HEIGHT - 1 - y * SUPERSAMPLE;
         for (let x = 0; x < VIEWPORT_WIDTH; x++) {
-          dst[d++] = (src[s] << 16) | (src[s + 1] << 8) | src[s + 2];
-          s += 4;
+          let r = 0, g = 0, b = 0;
+          for (let oy = 0; oy < SUPERSAMPLE; oy++) {
+            let s = (sy0 - oy) * RENDER_WIDTH * 4 + x * SUPERSAMPLE * 4;
+            for (let ox = 0; ox < SUPERSAMPLE; ox++) {
+              r += src[s]; g += src[s + 1]; b += src[s + 2];
+              s += 4;
+            }
+          }
+          const inv = 1 / (SUPERSAMPLE * SUPERSAMPLE);
+          dst[d++] = ((Math.round(r * inv) << 16) | (Math.round(g * inv) << 8) | Math.round(b * inv));
         }
       }
       const st = state.stats;

@@ -49,23 +49,26 @@ function shadeColor(value) {
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 class Builder {
-  constructor(id, material, textured, revision) {
+  constructor(id, material, textured, revision, splatTextureId = null) {
     this.id = id;
     this.material = material;
     this.textured = textured;
     this.revision = revision;
+    this.splatTextureId = splatTextureId;
     this.p = [];
     this.n = [];
     this.c = [];
     this.u = textured ? [] : null;
+    this.s = splatTextureId ? [] : null;
     this.i = [];
   }
-  vertex(x, y, z, nx, ny, nz, col, u = 0, v = 0) {
+  vertex(x, y, z, nx, ny, nz, col, u = 0, v = 0, su = 0, sv = 0) {
     const index = this.p.length / 3;
     this.p.push(x, y, z);
     this.n.push(nx, ny, nz);
     this.c.push(col[0], col[1], col[2]);
     if (this.u) this.u.push(u, v);
+    if (this.s) this.s.push(su, sv);
     return index;
   }
   build() {
@@ -84,6 +87,10 @@ class Builder {
       mesh.textureId = ATLAS_ID;
       mesh.alphaTest = true;
     }
+    if (this.s) {
+      mesh.splatUvs = new Float32Array(this.s);
+      mesh.splatTextureId = this.splatTextureId;
+    }
     return mesh;
   }
 }
@@ -91,11 +98,11 @@ class Builder {
 function createStore(revision, prefix) {
   const builders = new Map();
   return {
-    get(chunk, material, textured) {
-      const key = `${chunk}|${material}|${textured ? 't' : 'n'}`;
+    get(chunk, material, textured, splatTextureId = null) {
+      const key = `${chunk}|${material}|${textured ? 't' : 'n'}|${splatTextureId ?? ''}`;
       let b = builders.get(key);
       if (!b) {
-        b = new Builder(`${prefix}:${key}`, material, textured, revision);
+        b = new Builder(`${prefix}:${key}`, material, textured, revision, splatTextureId);
         builders.set(key, b);
       }
       return b;
@@ -178,6 +185,10 @@ function addModel(store, m, place, chunk, ctx) {
     world[o + 2] = -(z + place.z) / TILE;
   }
   const faces = m.numFaces | 0;
+  const faceNormals = new Float32Array(faces * 3);
+  const faceValid = new Uint8Array(faces);
+  const accum = new Float32Array(n * 3);
+  const counts = new Float32Array(n);
   for (let f = 0; f < faces; f++) {
     const rt = m.faceRenderType ? m.faceRenderType[f] : 0;
     if (rt === -1) continue;
@@ -185,6 +196,35 @@ function addModel(store, m, place, chunk, ctx) {
     if (ia < 0 || ib < 0 || ic < 0 || ia >= n || ib >= n || ic >= n) continue;
     const normal = modelNormal(m, ia, ib, ic, sinYaw, cosYaw, yaw);
     if (!normal) continue;
+    faceValid[f] = 1;
+    faceNormals[f*3] = normal[0]; faceNormals[f*3+1] = normal[1]; faceNormals[f*3+2] = normal[2];
+    for (const v of [ia, ib, ic]) {
+      accum[v*3] += normal[0]; accum[v*3+1] += normal[1]; accum[v*3+2] += normal[2];
+      counts[v]++;
+    }
+  }
+  for (let v = 0; v < n; v++) {
+    if (!counts[v]) continue;
+    const l = Math.hypot(accum[v*3], accum[v*3+1], accum[v*3+2]) || 1;
+    accum[v*3] /= l; accum[v*3+1] /= l; accum[v*3+2] /= l;
+  }
+  const cornerNormal = (vertex, f) => {
+    const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
+    if (!counts[vertex]) return [fnx, fny, fnz];
+    const ax = accum[vertex*3], ay = accum[vertex*3+1], az = accum[vertex*3+2];
+    const d = fnx*ax + fny*ay + fnz*az;
+    const t = d <= 0.58 ? 0 : d >= 0.8 ? 1 : (d - 0.58) / 0.22;
+    if (t <= 0) return [fnx, fny, fnz];
+    const x = fnx*(1-t) + ax*t, y = fny*(1-t) + ay*t, z = fnz*(1-t) + az*t;
+    const l = Math.hypot(x, y, z) || 1;
+    return [x/l, y/l, z/l];
+  };
+  for (let f = 0; f < faces; f++) {
+    if (!faceValid[f]) continue;
+    const rt = m.faceRenderType ? m.faceRenderType[f] : 0;
+    const ia = m.faceVertexA[f], ib = m.faceVertexB[f], ic = m.faceVertexC[f];
+    const normal = [faceNormals[f*3], faceNormals[f*3+1], faceNormals[f*3+2]];
+    const na = cornerNormal(ia, f), nb = cornerNormal(ib, f), nc = cornerNormal(ic, f);
     const type = rt & 3;
     if (type >= 2) {
       const texIdx = rt >> 2;
@@ -215,7 +255,7 @@ function addModel(store, m, place, chunk, ctx) {
           uvC = atlasUv(clamp01(pc[0]), clamp01(pc[1]), texId);
         }
       }
-      addFaceVertices(builder, world, ia, ib, ic, normal, colA, colB, colC, uvA, uvB, uvC);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC);
     } else {
       const builder = store.get(chunk, 'plain', false);
       let colA, colB, colC;
@@ -229,17 +269,16 @@ function addModel(store, m, place, chunk, ctx) {
         colC = paletteColor(ctx.pix3d, m.faceColourC?.[f] ?? 0);
         if (!colA || !colB || !colC) continue;
       }
-      addFaceVertices(builder, world, ia, ib, ic, normal, colA, colB, colC, null, null, null);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null);
     }
   }
 }
 
-function addFaceVertices(builder, world, ia, ib, ic, normal, colA, colB, colC, uvA, uvB, uvC) {
+function addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC) {
   const a = ia * 3, b = ib * 3, c = ic * 3;
-  const nx = normal[0], ny = normal[1], nz = normal[2];
-  const va = builder.vertex(world[a], world[a + 1], world[a + 2], nx, ny, nz, colA, uvA?.[0], uvA?.[1]);
-  const vb = builder.vertex(world[b], world[b + 1], world[b + 2], nx, ny, nz, colB, uvB?.[0], uvB?.[1]);
-  const vc = builder.vertex(world[c], world[c + 1], world[c + 2], nx, ny, nz, colC, uvC?.[0], uvC?.[1]);
+  const va = builder.vertex(world[a], world[a + 1], world[a + 2], na[0], na[1], na[2], colA, uvA?.[0], uvA?.[1]);
+  const vb = builder.vertex(world[b], world[b + 1], world[b + 2], nb[0], nb[1], nb[2], colB, uvB?.[0], uvB?.[1]);
+  const vc = builder.vertex(world[c], world[c + 1], world[c + 2], nc[0], nc[1], nc[2], colC, uvC?.[0], uvC?.[1]);
   builder.i.push(va, vb, vc);
 }
 
@@ -260,6 +299,7 @@ function addQuickGround(store, world, pix3d, atlas, level, x, z, ground, chunk) 
   const hmap = world.groundh[level];
   const h00 = hmap[x][z], h10 = hmap[x + 1][z], h11 = hmap[x + 1][z + 1], h01 = hmap[x][z + 1];
   const x0 = x * TILE, x1 = x0 + TILE, z0 = z * TILE, z1 = z0 + TILE;
+  const maxX = world.maxTileX | 0, maxZ = world.maxTileZ | 0;
   const P = [
     [x0 / TILE, -h00 / TILE, -z0 / TILE],
     [x1 / TILE, -h10 / TILE, -z0 / TILE],
@@ -275,31 +315,35 @@ function addQuickGround(store, world, pix3d, atlas, level, x, z, ground, chunk) 
   const tex = ground.texture | 0;
   const hasTex = tex >= 0 && tex < atlas.count && atlas.present[tex] !== 0;
   const water = hasTex && WATER_TEXTURES.has(tex);
-  const textured = hasTex && !water;
-  const material = water ? 'water' : textured ? textureMaterial(tex) : 'terrain';
-  const builder = store.get(chunk, material, textured);
+  const splatId = water ? `water-splat-${level}` : `terrain-splat-${level}`;
+  const builder = store.get(chunk, water ? 'water' : 'terrain', false, splatId);
   const colors = [ground.colourSW, ground.colourSE, ground.colourNE, ground.colourNW];
   if (!hasTex && colors[0] === 12345678 && colors[2] === 12345678) return;
-  const col = water
-    ? colors.map(() => WATER_BASE)
-    : colors.map((v) => textured ? shadeColor(v) : paletteColor(pix3d, v));
-  const uvs = textured ? [
-    atlasUv(0, 0, tex), atlasUv(1, 0, tex), atlasUv(1, 1, tex), atlasUv(0, 1, tex),
-  ] : null;
-  const put = (i) => builder.vertex(P[i][0], P[i][1], P[i][2], N[i][0], N[i][1], N[i][2], col[i] ?? [1, 1, 1], uvs?.[i][0], uvs?.[i][1]);
+  if (water) { /* base color retained only for fallback */ }
+  const col = colors.map((v) => {
+    if (water) return WATER_BASE;
+    if (hasTex) return [0.16, 0.16, 0.16];
+    return paletteColor(pix3d, v) ?? [0.16, 0.16, 0.16];
+  });
+  const splat = (p) => [clamp01(p[0] / maxX), clamp01(-p[2] / maxZ)];
+  const put = (i) => {
+    const sp = splat(P[i]);
+    return builder.vertex(P[i][0], P[i][1], P[i][2], N[i][0], N[i][1], N[i][2], col[i], 0, 0, sp[0], sp[1]);
+  };
   // Same triangle split and order as World.renderQuickGround.
-  if (textured || water || colors[2] !== 12345678) {
+  if (water || hasTex || colors[2] !== 12345678) {
     const a = put(2), b = put(3), c = put(1);
-    if (textured || water || col[2]) builder.i.push(a, b, c);
+    builder.i.push(a, b, c);
   }
-  if (textured || water || colors[0] !== 12345678) {
+  if (water || hasTex || colors[0] !== 12345678) {
     const a = put(0), b = put(1), c = put(3);
-    if (textured || water || col[0]) builder.i.push(a, b, c);
+    builder.i.push(a, b, c);
   }
 }
 
 function addGround(store, world, pix3d, atlas, level, tileX, tileZ, ground, chunk) {
   const vx = ground.vertexX, vy = ground.vertexY, vz = ground.vertexZ;
+  const maxX = world.maxTileX | 0, maxZ = world.maxTileZ | 0;
   const count = ground.faceVertexA.length;
   for (let f = 0; f < count; f++) {
     const ia = ground.faceVertexA[f], ib = ground.faceVertexB[f], ic = ground.faceVertexC[f];
@@ -307,17 +351,14 @@ function addGround(store, world, pix3d, atlas, level, tileX, tileZ, ground, chun
     const texId = ground.faceTexture ? (ground.faceTexture[f] | 0) : -1;
     const hasTex = texId >= 0 && texId < atlas.count && atlas.present[texId] !== 0;
     const water = hasTex && WATER_TEXTURES.has(texId);
-    const textured = hasTex && !water;
     if (!hasTex && ground.faceColourA[f] === 12345678) continue;
-    const material = water ? 'water' : textured ? textureMaterial(texId) : 'terrain';
-    const builder = store.get(chunk, material, textured);
+    const splatId = water ? `water-splat-${level}` : `terrain-splat-${level}`;
+    const builder = store.get(chunk, water ? 'water' : 'terrain', false, splatId);
     let colA, colB, colC;
     if (water) {
       colA = colB = colC = WATER_BASE;
-    } else if (textured) {
-      colA = shadeColor(ground.faceColourA[f]);
-      colB = shadeColor(ground.faceColourB[f]);
-      colC = shadeColor(ground.faceColourC[f]);
+    } else if (hasTex) {
+      colA = colB = colC = [0.16, 0.16, 0.16];
     } else {
       colA = paletteColor(pix3d, ground.faceColourA[f]);
       colB = paletteColor(pix3d, ground.faceColourB[f]);
@@ -333,13 +374,179 @@ function addGround(store, world, pix3d, atlas, level, tileX, tileZ, ground, chun
     if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
     const len = Math.hypot(nx, ny, nz) || 1;
     nx /= len; ny /= len; nz /= len;
-    const uv = (i) => atlasUv(clamp01((vx[i] - tileX * TILE) / TILE), clamp01((vz[i] - tileZ * TILE) / TILE), texId);
-    const uA = textured ? uv(ia) : null, uB = textured ? uv(ib) : null, uC = textured ? uv(ic) : null;
-    const va = builder.vertex(pA[0], pA[1], pA[2], nx, ny, nz, colA, uA?.[0], uA?.[1]);
-    const vb = builder.vertex(pB[0], pB[1], pB[2], nx, ny, nz, colB, uB?.[0], uB?.[1]);
-    const vc = builder.vertex(pC[0], pC[1], pC[2], nx, ny, nz, colC, uC?.[0], uC?.[1]);
+    const splat = (p) => [clamp01(p[0] / maxX), clamp01(-p[2] / maxZ)];
+    const sa = splat(pA), sb = splat(pB), sc = splat(pC);
+    const va = builder.vertex(pA[0], pA[1], pA[2], nx, ny, nz, colA, 0, 0, sa[0], sa[1]);
+    const vb = builder.vertex(pB[0], pB[1], pB[2], nx, ny, nz, colB, 0, 0, sb[0], sb[1]);
+    const vc = builder.vertex(pC[0], pC[1], pC[2], nx, ny, nz, colC, 0, 0, sc[0], sc[1]);
     builder.i.push(va, vb, vc);
   }
+}
+
+const SPLAT_SIZE = 128;
+function colorWeights(col) {
+  if (!col) return null;
+  // Classify in a perceptual (gamma-lifted) space; linear values exaggerate small tints.
+  const r = Math.pow(col[0], 1 / 2.2), g = Math.pow(col[1], 1 / 2.2), b = Math.pow(col[2], 1 / 2.2);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const sat = (max - min) / (max + 1e-5);
+  if (g > r * 1.06 && g > b * 1.12) return [1, 0, 0, 0];
+  if (sat < 0.17) return [0, 0, 1, 0];
+  if (r > b * 1.16 || r > g * 1.04) return [0, 1, 0, 0];
+  if (g >= r && g >= b) return [1, 0, 0, 0];
+  return [0, 1, 0, 0];
+}
+function textureWeights(tex) {
+  if (WATER_TEXTURES.has(tex)) return null;
+  const mat = textureMaterial(tex);
+  if (mat === 'wood') return [0, 0, 0, 1];
+  if (mat === 'stone' || mat === 'metal') return [0, 0, 1, 0];
+  if (mat === 'foliage') return [1, 0, 0, 0];
+  return undefined;
+}
+function classifyGroundTile(tile, pix3d) {
+  if (tile.quickGround) {
+    const g = tile.quickGround, tex = g.texture | 0;
+    if (tex >= 0 && WATER_TEXTURES.has(tex)) return { water: true, weights: [0, 0, 0, 0] };
+    if (tex >= 0) {
+      const w = textureWeights(tex);
+      if (w) return { water: false, weights: w };
+    }
+    let hsl = g.colourSW;
+    if (hsl === 12345678 || hsl === undefined) hsl = g.colourNE;
+    if (hsl !== undefined && hsl !== 12345678) {
+      const w = colorWeights(paletteColor(pix3d, hsl));
+      if (w) return { water: false, weights: w };
+    }
+    return { water: false, weights: [1, 0, 0, 0] };
+  }
+  if (tile.ground) {
+    const g = tile.ground;
+    let tex = -1;
+    if (g.faceTexture) for (const t of g.faceTexture) if (t >= 0) { tex = t; break; }
+    if (tex >= 0 && WATER_TEXTURES.has(tex)) return { water: true, weights: [0, 0, 0, 0] };
+    if (tex >= 0) {
+      const w = textureWeights(tex);
+      if (w) return { water: false, weights: w };
+    }
+    if (g.faceColourA) {
+      for (let f = 0; f < g.faceColourA.length; f++) {
+        if (g.faceColourA[f] === 12345678) continue;
+        const w = colorWeights(paletteColor(pix3d, g.faceColourA[f]));
+        if (w) return { water: false, weights: w };
+      }
+    }
+  }
+  return { water: false, weights: null };
+}
+function blurSplat(data, N, passes) {
+  let src = data, tmp = new Float32Array(data.length);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < N; y++) {
+      const ym = Math.max(0, y - 1), yp = Math.min(N - 1, y + 1);
+      for (let x = 0; x < N; x++) {
+        const xm = Math.max(0, x - 1), xp = Math.min(N - 1, x + 1);
+        const o = (y * N + x) * 4;
+        for (let c = 0; c < 4; c++) {
+          let sum = 0;
+          for (let yy = ym; yy <= yp; yy++) for (let xx = xm; xx <= xp; xx++) sum += src[(yy * N + xx) * 4 + c];
+          tmp[o + c] = sum / 9;
+        }
+      }
+    }
+    const sw = src; src = tmp; tmp = sw;
+  }
+  return src;
+}
+function buildSplatMaps(world, pix3d, levels, maxX, maxZ) {
+  const N = SPLAT_SIZE;
+  const textures = [];
+  for (let level = 0; level < levels; level++) {
+    const grid = new Float32Array(maxX * maxZ * 4);
+    const waterMark = new Uint8Array(maxX * maxZ);
+    const tiles = world.squares?.[level];
+    for (let x = 0; x < maxX; x++) {
+      const row = tiles?.[x];
+      for (let z = 0; z < maxZ; z++) {
+        const tile = row?.[z];
+        if (!tile) continue;
+        const info = classifyGroundTile(tile, pix3d);
+        const idx = z * maxX + x;
+        if (info.water) { waterMark[idx] = 1; continue; }
+        if (info.weights) {
+          grid[idx*4] = info.weights[0]; grid[idx*4+1] = info.weights[1];
+          grid[idx*4+2] = info.weights[2]; grid[idx*4+3] = info.weights[3];
+        }
+      }
+    }
+    // Terrain splat
+    let data = new Float32Array(N * N * 4);
+    for (let y = 0; y < N; y++) {
+      const tz = Math.min(maxZ - 1, Math.floor((y + 0.5) / N * maxZ));
+      for (let x = 0; x < N; x++) {
+        const tx = Math.min(maxX - 1, Math.floor((x + 0.5) / N * maxX));
+        const g = (tz * maxX + tx) * 4, o = (y * N + x) * 4;
+        data[o] = grid[g]; data[o+1] = grid[g+1]; data[o+2] = grid[g+2]; data[o+3] = grid[g+3];
+      }
+    }
+    data = blurSplat(data, N, 2);
+    const terrainBytes = new Uint8Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) {
+      const o = i * 4;
+      const sum = data[o] + data[o+1] + data[o+2] + data[o+3];
+      if (sum > 1e-5) {
+        terrainBytes[o] = Math.round(data[o] / sum * 255);
+        terrainBytes[o+1] = Math.round(data[o+1] / sum * 255);
+        terrainBytes[o+2] = Math.round(data[o+2] / sum * 255);
+        terrainBytes[o+3] = Math.round(data[o+3] / sum * 255);
+      }
+    }
+    textures.push({ id: `terrain-splat-${level}`, width: N, height: N, data: terrainBytes });
+
+    // Water shore/depth splat
+    const total = maxX * maxZ;
+    const dist = new Float32Array(total).fill(total);
+    const queue = new Int32Array(total);
+    let head = 0, tail = 0;
+    for (let i = 0; i < total; i++) {
+      if (!waterMark[i]) { dist[i] = 0; queue[tail++] = i; }
+    }
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % maxX, cz = (cur / maxX) | 0;
+      const d = dist[cur] + 1;
+      if (cx > 0 && waterMark[cur - 1] && dist[cur - 1] > d) { dist[cur - 1] = d; queue[tail++] = cur - 1; }
+      if (cx < maxX - 1 && waterMark[cur + 1] && dist[cur + 1] > d) { dist[cur + 1] = d; queue[tail++] = cur + 1; }
+      if (cz > 0 && waterMark[cur - maxX] && dist[cur - maxX] > d) { dist[cur - maxX] = d; queue[tail++] = cur - maxX; }
+      if (cz < maxZ - 1 && waterMark[cur + maxX] && dist[cur + maxX] > d) { dist[cur + maxX] = d; queue[tail++] = cur + maxX; }
+    }
+    let wdata = new Float32Array(N * N * 4);
+    for (let y = 0; y < N; y++) {
+      const tz = Math.min(maxZ - 1, Math.floor((y + 0.5) / N * maxZ));
+      for (let x = 0; x < N; x++) {
+        const tx = Math.min(maxX - 1, Math.floor((x + 0.5) / N * maxX));
+        const idx = tz * maxX + tx;
+        if (!waterMark[idx]) continue;
+        const d = Math.max(0, dist[idx] - 1);
+        const o = (y * N + x) * 4;
+        wdata[o] = clamp01(1 - d / 1.5);
+        wdata[o+1] = clamp01(d / 5);
+        wdata[o+2] = 0.5;
+        wdata[o+3] = 1;
+      }
+    }
+    wdata = blurSplat(wdata, N, 1);
+    const waterBytes = new Uint8Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) {
+      const o = i * 4;
+      waterBytes[o] = Math.round(clamp01(wdata[o]) * 255);
+      waterBytes[o+1] = Math.round(clamp01(wdata[o+1]) * 255);
+      waterBytes[o+2] = Math.round(clamp01(wdata[o+2]) * 255);
+      waterBytes[o+3] = 255;
+    }
+    textures.push({ id: `water-splat-${level}`, width: N, height: N, data: waterBytes });
+  }
+  return textures;
 }
 
 function addDecor(store, decor, chunk, ctx) {
@@ -376,6 +583,7 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas) {
 
   const levels = Math.min(world.maxTileLevel | 0, (maxLevel | 0) + 1);
   const maxTileX = world.maxTileX | 0, maxTileZ = world.maxTileZ | 0;
+  const splatTextures = buildSplatMaps(world, pix3d, levels, maxTileX, maxTileZ);
   for (let level = 0; level < levels; level++) {
     const tiles = world.squares?.[level];
     if (!tiles) continue;
@@ -418,7 +626,9 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas) {
     }
   }
   const scene = { meshes: store.meshes() };
-  if (atlas?.texture) scene.textures = [atlas.texture];
+  scene.textures = [];
+  if (atlas?.texture) scene.textures.push(atlas.texture);
+  for (const texture of splatTextures) scene.textures.push(texture);
   return scene;
 }
 

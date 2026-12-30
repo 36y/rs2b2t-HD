@@ -46,6 +46,9 @@ export interface Mesh {
     alphaTest?: boolean;
     /** Clockwise-front backface culling (classic software renderer winding). */
     cullBack?: boolean;
+    /** Optional terrain/water splat-map UV pairs, one per vertex. */
+    splatUvs?: Float32Array;
+    splatTextureId?: string;
     /**
      * Default 0. Increase on any geometry, attribute or material change.
      * Do not modify submitted buffers behind the renderer's back.
@@ -92,9 +95,13 @@ export interface Config {
     exposure: number;
     sunDirection: Vec3;
     ambientStrength: number;
+    sunColor: Vec3;
+    fogColor: Vec3;
+    ambientSkyColor: Vec3;
+    ambientGroundColor: Vec3;
 }
 export type Options = Partial<Config>;
-export type QualityPreset = Omit<Config, 'fogDensity' | 'exposure' | 'sunDirection' | 'ambientStrength'>;
+export type QualityPreset = Omit<Config, 'fogDensity' | 'exposure' | 'sunDirection' | 'ambientStrength' | 'sunColor' | 'fogColor' | 'ambientSkyColor' | 'ambientGroundColor'>;
 export const QUALITY_PRESETS: Readonly<Record<Quality, Readonly<QualityPreset>>>;
 
 export function normalizeConfig(options?: Options, previous?: Readonly<Config>): Readonly<Config>;

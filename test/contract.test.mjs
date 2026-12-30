@@ -32,6 +32,8 @@ test('version and default quality are stable', () => {
     assert.equal(config.shadowResolution, QUALITY_PRESETS.high.shadowResolution);
     assert.ok(Object.isFrozen(config));
     assert.ok(Object.isFrozen(config.sunDirection));
+    assert.ok(Object.isFrozen(config.fogColor));
+    assert.equal(config.fogColor.length, 3);
     assert.ok(Math.abs(Math.hypot(...config.sunDirection) - 1) < 1e-12);
     assert.deepEqual(normalizeConfig({ shadows: undefined, quality: undefined }), config);
 });
@@ -69,6 +71,9 @@ test('configuration rejects invalid, unsupported, or dangerous values', () => {
         [{ renderScale: Infinity }, /renderScale/],
         [{ sunDirection: [0,0,0] }, /sunDirection/],
         [{ sunDirection: [0,NaN,1] }, /sunDirection/],
+        [{ fogColor: [1,1] }, /fogColor/],
+        [{ sunColor: [-1,0,0] }, /sunColor/],
+        [{ ambientSkyColor: [5,1,1] }, /ambientSkyColor/],
         [{ fpsLimit: -1 }, /fpsLimit/],
     ]) assert.throws(() => normalizeConfig(value), message);
 });
@@ -139,6 +144,8 @@ test('textured meshes validate paired UVs and RGBA textures', () => {
         uvs: new Float32Array([0, 0, 1, 0, 0, 1]),
         textureId: 'atlas',
         alphaTest: true,
+        splatUvs: new Float32Array([0, 0, 1, 0, 0, 1]),
+        splatTextureId: 'terrain-splat-0',
     });
     assert.strictEqual(validateMesh(textured), textured);
     const scene = { meshes: [textured], textures };
@@ -150,6 +157,9 @@ test('textured meshes validate paired UVs and RGBA textures', () => {
         [{ uvs: new Float32Array([0, 0, 1, NaN, 0, 1]), textureId: 'atlas' }, /uvs/],
         [{ uvs: new Float32Array([0, 0, 1, 0, 0, 1]), textureId: 'atlas', alphaTest: 'yes' }, /alphaTest/],
         [{ cullBack: 'yes' }, /cullBack/],
+        [{ splatUvs: new Float32Array(6) }, /splatUvs and splatTextureId/],
+        [{ splatTextureId: 'terrain-splat-0' }, /splatUvs and splatTextureId/],
+        [{ splatUvs: new Float32Array(4), splatTextureId: 'terrain-splat-0' }, /exactly two/],
     ]) assert.throws(() => validateMesh(triangle(props)), message);
     for (const [scene, message] of [
         [{ meshes: [], textures: [{ id: 'atlas', width: 2, height: 1, data: new Uint8Array(4) }] }, /RGBA|exactly/],
