@@ -39,10 +39,14 @@ function patchFile(file, patch) {
 
 patchFile(clientTs, (src) => {
   let out = src;
-  const importLine = "import { attachHdAdapter } from '#/hd/rs2b0t/bridge.mjs';\n";
-  if (!out.includes(importLine)) out = importLine + out;
+  const attachImport = "import { attachHdAdapter } from '#/hd/rs2b0t/bridge.mjs';\n";
+  const locImport = "import HdLocType from '#/client/config/LocType.js';\n";
+  if (!out.includes(attachImport)) out = attachImport + out;
+  out = out.replace("import { LocType as HdLocType } from '#/client/config/LocType.js';\n", "");
+  if (!out.includes(locImport)) out = locImport + out;
   const anchor = /([ \t]*this\.world\?\.renderAll\(this\.camX, this\.camY, this\.camZ, level, this\.camYaw, this\.camPitch\);)(\r?\n)/;
-  const hook = '$1$2        attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D);$2';
+  const hook = '$1$2        attachHdAdapter(this)?.afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);$2';
+  out = out.replace('afterWorldRender(this.world, this.areaGame, level, Pix3D);', 'afterWorldRender(this.world, this.areaGame, level, Pix3D, HdLocType);');
   if (!out.includes('attachHdAdapter(this)?.afterWorldRender')) {
     if (!anchor.test(out)) throw new Error('Client.ts hook anchor not found (upstream source changed?)');
     out = out.replace(anchor, hook);
