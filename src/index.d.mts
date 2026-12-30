@@ -14,6 +14,7 @@ export class HdRenderer implements Renderer {
   readonly config: Readonly<Config>;
   readonly lastError: Error | null;
   setScene(scene: Scene): Readonly<RendererStats>;
+  setDynamic(meshes: readonly import('./contract.mjs').Mesh[]): Readonly<RendererStats>;
   configure(options?: Options): Readonly<Config>;
   render(camera: Camera, timeSeconds?: number): Readonly<RendererStats>;
   resize(width: number, height: number): void;

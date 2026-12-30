@@ -22,6 +22,8 @@ export const LIMITS = Object.freeze({
     maxVertices: 2_000_000,
     maxIndices: 6_000_000,
     maxSceneBytes: 128 * 1024 * 1024,
+    maxTextures: 64,
+    maxTextureDimension: 4096,
     maxDimension: 8192,
     maxPixels: 16_777_216,
     maxShadowResolution: 4096,
@@ -136,7 +138,7 @@ function numericArray(array, name, length) {
 /** Validate one mesh without allocating additional geometry. */
 export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
     if (!object(mesh)) throw typeError(path, 'a mesh object');
-    const { id, positions, normals, colors, indices, material, opacity, revision } = mesh;
+    const { id, positions, normals, colors, indices, material, opacity, revision, uvs, textureId, alphaTest, cullBack } = mesh;
     if (typeof id !== 'string' || id.trim() === '' || id.length > 128) {
         throw typeError(`${path}.id`, 'a non-empty string of at most 128 characters');
     }
@@ -146,11 +148,33 @@ export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
     }
     numericArray(normals, `${path}.normals`, positions.length);
     numericArray(colors, `${path}.colors`, positions.length);
+    if ((uvs === undefined) !== (textureId === undefined)) {
+        throw typeError(`${path}.uvs`, 'uvs and textureId supplied together');
+    }
+    if (uvs !== undefined) {
+        if (!(uvs instanceof Float32Array)) throw typeError(`${path}.uvs`, 'a Float32Array');
+        if (uvs.length !== (positions.length / 3) * 2) {
+            throw rangeError(`${path}.uvs`, 'exactly two UV values per vertex');
+        }
+        for (let i = 0; i < uvs.length; i += 1) {
+            if (!finite(uvs[i])) throw typeError(`${path}.uvs[${i}]`, 'a finite coordinate');
+        }
+    }
+    if (textureId !== undefined && (typeof textureId !== 'string' || textureId.trim() === '' || textureId.length > 128)) {
+        throw typeError(`${path}.textureId`, 'a non-empty string of at most 128 characters');
+    }
+    if (alphaTest !== undefined && typeof alphaTest !== 'boolean') {
+        throw typeError(`${path}.alphaTest`, 'a boolean');
+    }
+    if (cullBack !== undefined && typeof cullBack !== 'boolean') {
+        throw typeError(`${path}.cullBack`, 'a boolean');
+    }
     if (!(indices instanceof Uint32Array)) throw typeError(`${path}.indices`, 'a Uint32Array');
     if (!indices.length || indices.length % 3 || indices.length > limits.maxIndices) {
         throw rangeError(`${path}.indices`, `a non-empty triangle list with at most ${limits.maxIndices} indices`);
     }
-    const bytes = positions.byteLength + normals.byteLength + colors.byteLength + indices.byteLength;
+    const bytes = positions.byteLength + normals.byteLength + colors.byteLength + indices.byteLength
+        + (uvs?.byteLength ?? 0);
     if (bytes > limits.maxSceneBytes) throw rangeError(path, `at most ${limits.maxSceneBytes} geometry bytes`);
     if (!MATERIALS.includes(material)) throw rangeError(`${path}.material`, MATERIALS.join(', '));
     if (opacity !== undefined) scalar(opacity, `${path}.opacity`, 0, 1);
@@ -181,6 +205,22 @@ export function validateMesh(mesh, limits = LIMITS, path = 'mesh') {
     return mesh;
 }
 
+/** Validate a texture payload without copying its RGBA buffer. */
+export function validateTexture(texture, limits = LIMITS, path = 'texture') {
+    if (!object(texture)) throw typeError(path, 'a texture object');
+    const { id, width, height, data } = texture;
+    if (typeof id !== 'string' || id.trim() === '' || id.length > 128) {
+        throw typeError(`${path}.id`, 'a non-empty string of at most 128 characters');
+    }
+    scalar(width, `${path}.width`, 1, limits.maxTextureDimension, true);
+    scalar(height, `${path}.height`, 1, limits.maxTextureDimension, true);
+    if (!(data instanceof Uint8Array)) throw typeError(`${path}.data`, 'a Uint8Array');
+    if (data.length !== width * height * 4) {
+        throw rangeError(`${path}.data`, `exactly ${width * height * 4} RGBA bytes`);
+    }
+    return texture;
+}
+
 /** Validate an entire snapshot, including aggregate budgets. */
 export function validateScene(scene, limits = LIMITS) {
     if (!object(scene) || !Array.isArray(scene.meshes)) {
@@ -188,6 +228,9 @@ export function validateScene(scene, limits = LIMITS) {
     }
     if (scene.apiVersion !== undefined && scene.apiVersion !== API_VERSION) {
         throw rangeError('scene.apiVersion', `API version ${API_VERSION}`);
+    }
+    if (scene.textures !== undefined && !Array.isArray(scene.textures)) {
+        throw typeError('scene.textures', 'an array of textures');
     }
     if (scene.meshes.length > limits.maxMeshes) {
         throw rangeError('scene.meshes', `at most ${limits.maxMeshes} meshes`);
@@ -201,10 +244,25 @@ export function validateScene(scene, limits = LIMITS) {
         vertices += mesh.positions.length / 3;
         indices += mesh.indices.length;
         bytes += mesh.positions.byteLength + mesh.normals.byteLength
-            + mesh.colors.byteLength + mesh.indices.byteLength;
+            + mesh.colors.byteLength + mesh.indices.byteLength + (mesh.uvs?.byteLength ?? 0);
         if (vertices > limits.maxVertices) throw rangeError('scene', `at most ${limits.maxVertices} total vertices`);
         if (indices > limits.maxIndices) throw rangeError('scene', `at most ${limits.maxIndices} total indices`);
         if (bytes > limits.maxSceneBytes) throw rangeError('scene', `at most ${limits.maxSceneBytes} geometry bytes`);
+    }
+    if (scene.textures) {
+        if (scene.textures.length > limits.maxTextures) {
+            throw rangeError('scene.textures', `at most ${limits.maxTextures} textures`);
+        }
+        const textureIds = new Set();
+        for (let i = 0; i < scene.textures.length; i += 1) {
+            const texture = validateTexture(scene.textures[i], limits, `scene.textures[${i}]`);
+            if (textureIds.has(texture.id)) {
+                throw rangeError(`scene.textures[${i}].id`, `a unique ID (duplicate "${texture.id}")`);
+            }
+            textureIds.add(texture.id);
+            bytes += texture.data.byteLength;
+            if (bytes > limits.maxSceneBytes) throw rangeError('scene', `at most ${limits.maxSceneBytes} geometry bytes`);
+        }
     }
     return scene;
 }

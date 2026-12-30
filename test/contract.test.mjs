@@ -122,3 +122,31 @@ test('drawing buffer dimensions have integer and pixel-budget limits', () => {
     assert.throws(() => validateDimensions(9000, 400), /width/);
     assert.throws(() => validateDimensions(8192, 8192), /drawing buffer/);
 });
+
+test('textured meshes validate paired UVs and RGBA textures', () => {
+    const textures = [{ id: 'atlas', width: 2, height: 1, data: new Uint8Array(8).fill(255) }];
+    const textured = triangle({
+        id: 'textured',
+        uvs: new Float32Array([0, 0, 1, 0, 0, 1]),
+        textureId: 'atlas',
+        alphaTest: true,
+    });
+    assert.strictEqual(validateMesh(textured), textured);
+    const scene = { meshes: [textured], textures };
+    assert.strictEqual(validateScene(scene), scene);
+    for (const [props, message] of [
+        [{ uvs: new Float32Array(6) }, /uvs and textureId/],
+        [{ textureId: 'atlas' }, /uvs and textureId/],
+        [{ uvs: new Float32Array(4), textureId: 'atlas' }, /UV values|exactly two/],
+        [{ uvs: new Float32Array([0, 0, 1, NaN, 0, 1]), textureId: 'atlas' }, /uvs/],
+        [{ uvs: new Float32Array([0, 0, 1, 0, 0, 1]), textureId: 'atlas', alphaTest: 'yes' }, /alphaTest/],
+        [{ cullBack: 'yes' }, /cullBack/],
+    ]) assert.throws(() => validateMesh(triangle(props)), message);
+    for (const [scene, message] of [
+        [{ meshes: [], textures: [{ id: 'atlas', width: 2, height: 1, data: new Uint8Array(4) }] }, /RGBA|exactly/],
+        [{ meshes: [], textures: [textures[0], textures[0]] }, /duplicate/],
+        [{ meshes: [], textures: [{ id: '', width: 1, height: 1, data: new Uint8Array(4) }] }, /texture.id|id/],
+        [{ meshes: [], textures: 'bad' }, /textures/],
+    ]) assert.throws(() => validateScene(scene), message);
+    assert.throws(() => validateScene({ meshes: [], textures: [textures[0]] }, { ...LIMITS, maxSceneBytes: 4 }), /geometry bytes/);
+});

@@ -17,7 +17,9 @@ renderer.render({ position: [5, 8, 12], target: [0, 0, 0], fov: Math.PI / 3 }, e
 renderer.destroy();
 ```
 
-`setScene` is a structural boundary, never call it every frame for static geometry. Dynamic models will need a bounded per-frame update mechanism in later work. The contract validation deliberately checks arrays and indices on scene submissions, so frequent full-scene submissions would be unnecessarily costly. Do not reuse mutable model scratch memory across frames without copying the necessary dynamic geometry or designing explicit buffer ownership.
+`setScene` is a structural boundary, never call it every frame for static geometry. `setDynamic(meshes)` is the bounded per-frame companion: meshes retained by ID/revision over the static scene, with unchanged dynamic entities skipped on upload and removed IDs freed. Like `setScene`, it validates arrays and indices at submission, so callers should keep only visible dynamic entities in the snapshot.
+
+The v1 contract also carries optional texture support: `Scene.textures` supplies linear RGBA8 payloads, and a mesh may reference one with `textureId` plus per-vertex `uvs`, optional `alphaTest` cutout discard and optional `cullBack` classic clockwise-front culling. Geometry buffers remain immutable per revision; dynamic entities copy any temporary client model scratch into owned typed arrays before submission.
 
 ## Why this stack
 
@@ -27,8 +29,8 @@ Separate backend from scene and contract. Future WebGPU work should implement th
 
 ## Passes
 
-1. Directional orthographic depth shadow map with a configurable resolution, texel snapping and rotated-disk PCF sampling. It is a single map, not cascades.
-2. World-direction-based sky/sun gradient and depth-tested opaque geometry. Materials add procedural variation and derivative-based normal detail; water uses multi-wave normals and a sky-reflection/fresnel approximation, not a true reflected or refracted scene.
+1. Directional orthographic depth shadow map with a configurable resolution, texel snapping and rotated-disk PCF sampling. It is a single map, not cascades. Shadow geometry is drawn double-sided.
+2. World-direction-based sky/sun gradient and depth-tested opaque geometry. Materials add procedural variation and derivative-based normal detail; water uses multi-wave normals and a sky-reflection/fresnel approximation, not a true reflected or refracted scene. Textured meshes sample the bound scene texture with optional alpha cutout; meshes marked `cullBack` use CCW-front backface culling.
 3. Transparent mesh draws, sorted by mesh bounds center.
 4. When `EXT_color_buffer_float` is available, the scene renders to an RGBA16F target, bloom is extracted and blurred at half resolution, and a composite pass applies bloom, filmic tone mapping, gamma and dithering (controlled by the `bloom` config field). Without float render targets the scene renders directly with in-shader tone mapping and gamma. Canvas requests antialiasing, which the implementation may not supply.
 
@@ -39,8 +41,19 @@ No real-time ray tracing, light probes, volumetric fog, SSAO, cascaded shadows, 
 - All rendering is explicit; no renderer-owned timers, background workers or network requests.
 - Static resources use one interleaved vertex buffer and index buffer per mesh. CPU interleaving occurs on upload only. Mesh-level culling is most useful when the game adapter chunks geometry spatially (not one huge batch per material).
 - Limits bound submitted geometry, mesh count, shadow resolution, canvas dimensions and draw distance. These are conservative guardrails, not measured hardware budgets.
-- `gpuBytes` estimates tracked vertex/index, shadow and post-processing target resources; it does not include browser-managed framebuffer allocations or driver overhead. `cpuMs` measures CPU submission, not elapsed GPU execution. `triangles` and `drawCalls` report scene pass work; shadow draws have a separate counter, and fullscreen post passes are not counted.
+- `gpuBytes` estimates tracked vertex/index, texture, shadow and post-processing target resources; it does not include browser-managed framebuffer allocations or driver overhead. `cpuMs` measures CPU submission, not elapsed GPU execution. `triangles` and `drawCalls` report scene pass work; shadow draws have a separate counter, and fullscreen post passes are not counted.
 - Quality changes may reallocate the shadow texture; resize reallocates post targets (if active) and the canvas backing store. Peak transient usage during reuploads can exceed steady-state tracked bytes. The host should avoid rapid toggles and unbounded per-frame scene revisions.
+
+## rs2b0t adapter
+
+`src/rs2b0t/` is client-agnostic JavaScript that talks to duck-typed client objects. `scripts/install-rs2b0t.mjs` copies `src/` into an rs2b0t checkout as `src/hd/` and adds two minimal hooks: an import plus post-render call in `Client.gameDrawMain` (before `World.removeSprites`), and a `revision` counter in `World` mutators so static snapshots rebuild on map/loc changes.
+
+- `camera.mjs` converts the client's 128-units-per-tile, negative-Y-altitude camera and 512×334 software projection into the renderer's Y-up right-handed camera (Y and Z flipped to preserve handedness/orientation).
+- `textures.mjs` packs the client's decoded Pix8 textures into a 512×512 linear RGBA atlas and preserves zero-texel transparency as alpha cutout.
+- `collector.mjs` chunks static terrain (QuickGround/Ground), walls, decor, ground decor/objects and scenery into per-material/per-chunk meshes, with stable IDs and palette/texture conversion. Dynamic entities are extracted per entity with cached signatures and revisions; only changed entities upload.
+- `bridge.mjs` owns one offscreen WebGL 2 canvas/renderer per client, reads back the rendered viewport into the existing `areaGame` pixel map before classic overlays draw, keeps the original software pass active for picking/fallback, and exposes the F8/button toggle, context-loss handling and diagnostics.
+
+The software scene pass still runs every frame in HD mode as the picking source and fallback; removing that CPU cost (extracting classic picking separately) is future work.
 - Next: derive actual budgets on target hardware using CPU and GPU timers where available, process memory and representative multi-client runs. Include shadow pass cost, upload bytes per second and 95th percentile frame times. Do not infer performance from software rasterization.
 
 ## Failure boundaries

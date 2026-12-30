@@ -35,12 +35,26 @@ npx playwright install chromium
 npm run smoke
 ```
 
+### rs2b0t / rs2b2t client adapter
+
+Install the renderer and the minimal client hooks into an rs2b0t checkout, then rebuild and deploy the bot client with its normal tools:
+
+```sh
+node scripts/install-rs2b0t.mjs /path/to/rs2b0t
+cd /path/to/rs2b0t
+bun run build:bot
+```
+
+The adapter keeps a dedicated offscreen WebGL 2 canvas per client, extracts terrain, walls, decor, scenery and dynamic entity models from the loaded scene, and replaces only the game-area pixels before classic overlays are drawn. The original software pass stays active during HD frames as the picking source and instant fallback. Toggle HD with the bottom-left button or **F8**; use `?hd=0` to start in classic mode. `window.__hdClient` exposes `enable()`, `disable()`, `toggle()`, `stats` and `renderer` for diagnostics. See [integration notes](docs/rs2b0t-integration.md) and [validation](docs/validation.md) for the validated client revision and current limitations.
+
 ## What's in this foundation
 
 - Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
 - Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
 - HDR post-processing on float render targets when available: threshold bloom, separable blur, ACES composite and dithering; automatic direct-render fallback elsewhere.
 - Retained mesh buffers with stable IDs/revisions; indexed triangle draws, material batches, per-mesh frustum culling, transparent object ordering, bounded input budgets.
+- Optional RGBA texture payloads and per-vertex UVs, alpha-tested cutouts, optional classic-style backface culling, and a separate retained dynamic-mesh snapshot (`setDynamic`) layered over the static scene.
+- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, camera/coordinate normalization, dynamic animation updates, user toggle and context-loss recovery.
 - Low / medium / high / ultra presets, configurable render scale, host-controlled frame scheduling, suspend/resume, context loss handling and explicit cleanup.
 - Deterministic procedural landscape, desktop/mobile-responsive viewer, orbit camera, controls and basic counters (not calibrated GPU benchmarks).
 - Offline contract and fixture regression tests, optional browser smoke script, and a standalone package manifest.
@@ -54,12 +68,14 @@ npm run smoke
 | `src/renderer.mjs` | WebGL 2 backend, scene resources, passes and lifecycle |
 | `src/shaders.mjs` | Original GLSL shaders |
 | `src/fixture.mjs` | Original seeded synthetic environment |
+| `src/rs2b0t/` | Client camera mapping, texture atlas builder, scene collector and adapter bridge |
+| `scripts/install-rs2b0t.mjs` | Idempotent installer/patcher for an rs2b0t checkout |
 | `sandbox/` | Offline renderer lab |
 | `test/` | Small regression checks |
 | `docs/` | Design, integration strategy and handoff |
 | `manifest.json` | Proposed versioned add-on metadata (loader not yet implemented) |
 
-**Continuing the project? Start with [HANDOFF.md](HANDOFF.md).** The next major task is the single rs2b0t adapter, after browser-level WebGL validation.
+**Continuing the project? Start with [HANDOFF.md](HANDOFF.md).** The thin client adapter is in place; the next work is visual parity and performance hardening (SSAO, cascades, water refraction, material mapping, picking extraction and dirty-chunk updates).
 
 ## Boundaries
 

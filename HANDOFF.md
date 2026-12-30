@@ -8,16 +8,18 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 
 ## Progress since HD-2 (2026-12-30)
 
-- Browser validation passed: `npm run smoke` on Playwright headless Chromium/SwiftShader, plus manual Chrome captures including sun view and forced direct-render fallback. Details in `docs/validation.md`.
+- Browser validation passed: sandbox `npm run smoke` on Playwright headless Chromium/SwiftShader, plus manual Chrome captures including sun view and forced direct-render fallback. Details in `docs/validation.md`.
 - First visual pass landed: world-space sky/sun, procedural bump normals, improved water reflections, texel-snapped rotated-disk shadow PCF, and optional HDR bloom/ACES post-processing with direct fallback (`bloom` config field added to presets and sandbox).
-- Still foundation-only: no client adapter, no live client validation, no cascade/SSAO/depth-based water refraction yet.
+- **HD-3 thin adapter landed and validated against real local RuneScape scenes** (LostCityRS revision-289 engine/content, rs2b0t client `1e29d57`, headless Chrome/SwiftShader): terrain/walls/decor/scenery/dynamic entities extracted, client palette/texture atlas conversion, camera/projection parity, static/dynamic GPU resource retention, software fallback + picking retained, F8/button toggle, context-loss recovery, two simultaneous clients. See `docs/validation.md` and `docs/rs2b0t-integration.md`.
+- Renderer contract extended incrementally: optional `uvs`/`textureId`/`alphaTest`/`cullBack`, `Scene.textures`, and `setDynamic(meshes)` retained dynamic snapshot.
+- Still pending: SSAO, cascaded shadows, water refraction/classification, full material mapping, animated textures, per-face alpha, picking extraction (classic pass still runs in HD), dirty-chunk static updates, real-GPU benchmarks and production-server validation.
 
 ## Do first
 
 1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.
 2. Launch the offline lab with `npm start` and open http://127.0.0.1:4173 in a WebGL 2 browser. Run `npm run smoke` after installing optional Playwright/Chromium if available. Inspect the original landscape for proper orientation, shadow acne, bias, material shimmer, water sorting and fog. Record a screenshot and basic metrics privately for comparison.
-3. Read `docs/validation.md`, `docs/architecture.md`, `src/contract.d.mts` and `docs/rs2b0t-integration.md` before modifying client code. The last document contains specific audited source anchors.
-4. If browser validation fails, fix the renderer foundation before implementing a host adapter. Do not assert that the visual target is achieved just because shaders compile.
+3. For client work, run `node scripts/install-rs2b0t.mjs /path/to/rs2b0t`, build `bun run build:bot` against the local engine, and repeat the real-scene/context-loss/toggle checks. Read `docs/validation.md`, `docs/architecture.md`, `src/contract.d.mts` and `docs/rs2b0t-integration.md` before modifying client code.
+4. If browser validation fails, fix the renderer foundation before further client work. Do not assert that the visual target is achieved just because shaders compile.
 
 ## Prioritized milestones
 

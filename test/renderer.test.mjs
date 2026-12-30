@@ -37,4 +37,17 @@ test('retained revisions, removal, pause, context restore and disposal',()=>{
   r.setScene({meshes:[]});assert.equal(r.stats.meshCount,0);
   r.destroy();assert.equal(r.status,'destroyed');assert.equal(r.stats.gpuBytes,0);assert.equal(mock.listeners.size,0);assert.throws(()=>r.render(camera,2),/destroyed/);r.destroy();
 });
+test('dynamic meshes retain resources and layer over static geometry',()=>{
+  const mock=fakeCanvas();const r=new HdRenderer(mock.canvas,{quality:'low'});
+  const staticMesh=mesh(0), dynamicMesh={...mesh(0),id:'dynamic'};
+  r.setScene({meshes:[staticMesh]});
+  r.setDynamic([dynamicMesh]);
+  assert.equal(r.stats.meshCount,2);assert.equal(r.stats.meshUploads,2);
+  r.render(camera,0);assert.equal(r.stats.drawCalls,2);
+  r.setDynamic([dynamicMesh]);assert.equal(r.stats.meshUploads,2);
+  r.setDynamic([{...dynamicMesh,revision:1}]);assert.equal(r.stats.meshUploads,3);
+  r.setDynamic([]);assert.equal(r.stats.meshCount,1);assert.equal(r.stats.meshUploads,3);
+  r.render(camera,0);assert.equal(r.stats.drawCalls,1);
+  r.destroy();assert.equal(r.stats.gpuBytes,0);
+});
 test('unsupported context fails clearly',()=>assert.throws(()=>new HdRenderer({getContext:()=>null}),/WebGL 2 is unavailable/));

@@ -6,6 +6,7 @@
   "entrypoint": "src/index.mjs",
   "backend": "webgl2",
   "requires": { "webgl2": true, "domCanvas": true },
-  "compatibility": { "rs2b0t": "adapter-required", "rs2b2t": "adapter-required", "NG": "adapter-required" },
+  "adapter": "scripts/install-rs2b0t.mjs",
+  "compatibility": { "rs2b0t": "thin-adapter", "rs2b2t": "thin-adapter", "NG": "thin-adapter" },
   "headless": false
 }

@@ -10,12 +10,21 @@ export interface Limits {
     maxVertices: number;
     maxIndices: number;
     maxSceneBytes: number;
+    maxTextures: number;
+    maxTextureDimension: number;
     maxDimension: number;
     maxPixels: number;
     maxShadowResolution: number;
 }
 export const LIMITS: Readonly<Limits>;
 
+export interface Texture {
+    id: string;
+    width: number;
+    height: number;
+    /** Linear RGBA bytes, row-major from the top. */
+    data: Uint8Array;
+}
 export interface Mesh {
     /** Stable resource ID, unique in each complete scene snapshot. */
     id: string;
@@ -29,6 +38,14 @@ export interface Mesh {
     indices: Uint32Array;
     material: Material;
     opacity?: number;
+    /** UV pairs in [0, 1], one pair per vertex; required with textureId. */
+    uvs?: Float32Array;
+    /** Texture ID from Scene.textures; required with uvs. */
+    textureId?: string;
+    /** Discard texels with alpha below 0.5 (cutout textures). */
+    alphaTest?: boolean;
+    /** Clockwise-front backface culling (classic software renderer winding). */
+    cullBack?: boolean;
     /**
      * Default 0. Increase on any geometry, attribute or material change.
      * Do not modify submitted buffers behind the renderer's back.
@@ -39,6 +56,8 @@ export interface Scene {
     apiVersion?: 1;
     /** Complete snapshot; omitted IDs are removed. */
     meshes: readonly Mesh[];
+    /** Textures referenced by meshes in this snapshot. */
+    textures?: readonly Texture[];
 }
 
 export interface Camera {
@@ -77,6 +96,7 @@ export const QUALITY_PRESETS: Readonly<Record<Quality, Readonly<QualityPreset>>>
 
 export function normalizeConfig(options?: Options, previous?: Readonly<Config>): Readonly<Config>;
 export function validateMesh<T extends Mesh>(mesh: T, limits?: Readonly<Limits>, path?: string): T;
+export function validateTexture<T extends Texture>(texture: T, limits?: Readonly<Limits>, path?: string): T;
 export function validateScene<T extends Scene>(scene: T, limits?: Readonly<Limits>): T;
 export function validateCamera(camera: Camera): Camera & Required<Pick<Camera, 'fov' | 'near' | 'far'>>;
 export function validateDimensions(width: number, height: number): {width: number; height: number};
@@ -87,6 +107,8 @@ export interface Stats {
 export interface Renderer {
     readonly stats: Stats;
     setScene(scene: Scene): void;
+    /** Complete snapshot of dynamic meshes layered over the static scene. */
+    setDynamic(meshes: readonly Mesh[]): void;
     render(camera: Camera, timeSeconds: number): void;
     resize(width: number, height: number): void;
     configure(options: Options): void;

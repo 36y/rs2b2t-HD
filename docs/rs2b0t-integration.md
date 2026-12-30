@@ -2,6 +2,40 @@
 
 NG, rs2b0t and rs2b2t are names for the same client, as confirmed by the project owner. Maintain one adapter; no separate NG port.
 
+## HD-3 status (implemented, validated against a local engine)
+
+The thin adapter is implemented in `src/rs2b0t/` and installed with:
+
+```sh
+node scripts/install-rs2b0t.mjs /path/to/rs2b0t
+```
+
+It copies the renderer/contract and adapter into `<client>/src/hd/` and applies two small source patches:
+
+- `Client.ts`: imports `attachHdAdapter` and calls `afterWorldRender` with the client world, `areaGame` pixel map, roof level and `Pix3D` immediately after `world.renderAll(...)` and before `world.removeSprites()`. No simulation, input, network or automation code changes.
+- `World.ts`: adds a `revision` counter bumped by static scene mutators (`resetMap`, ground/wall/decor/object/scenery/loc mutations) so the adapter can detect scene changes without polling geometry.
+
+The adapter is validated against a local LostCityRS revision-289 engine/content pair and a login test account in headless Chromium/SwiftShader; details and metrics are in [validation.md](validation.md). It does **not** require bundling game assets: textures, models and palettes come from the running client at runtime.
+
+### What is covered
+
+- Terrain (QuickGround/Ground), walls/wall decor, ground decor, ground objects, scenery sprites and dynamic entities (players, NPCs, projectiles, spot anims) extracted from the loaded client scene.
+- Client palette colors (16-bit HSL through `Pix3D.colourTable`) converted to linear RGB; model/texture-face thresholds; original 64×64 Pix8 textures packed into a linear RGBA atlas with transparent-texel cutouts.
+- Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation.
+- Stable static chunk IDs plus `setDynamic` snapshots; unchanged dynamic entities stay on GPU, changed animation/movement revisions re-upload, removed entities free resources.
+- Software renderer remains active for picking, entity overlays and instant fallback; HD only replaces `areaGame.data` pixels before overlays draw, so UI, input, minimap and menus behave as before.
+- Toggle: bottom-left button, F8 key, `?hd=0` query or `window.__hdClient.enable()/disable()`. Disable destroys the client renderer and releases its WebGL context; enable recreates it. Context loss falls back to classic and recovers on restore.
+- One renderer/offscreen canvas per client instance; two simultaneous clients were validated independently.
+
+### Known limitations / next increments
+
+- The classic software scene pass still runs every frame in HD mode as the picking source. Extracting ground/entity picking separately (or skipping classic when no pick is pending) is the main performance follow-up.
+- Static snapshots rebuild on any `world.revision` change (full re-extraction/upload). Dirty-chunk/incremental loc updates and skipping unaffected chunks are next.
+- Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, model normals are flat per face, and animated static `ClientLocAnim` scenery only updates when the world changes.
+- Texture UV mapping approximates classic texture axes with an orthographic projection; visually checked on live scenes but not yet numerically matched to classic pixel sampling.
+- Water is not yet classified into the water material; ground/model textures are rendered as terrain/plain materials. No SSAO, cascaded shadows, refraction, or material classification yet.
+- Validation used local revision-289 engine/content and SwiftShader; production-server, real-GPU performance, audio and automated input/picking regression are still to be measured.
+
 ## Source audit anchors
 
 Upstream: https://github.com/rs2b2t/rs2b0t (HD-1 source audit tree `f2836a5394dd0080d00ed37ff66c5cdf3709e051`; re-check current source before patching).

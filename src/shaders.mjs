@@ -30,16 +30,19 @@ precision highp float;
 layout(location=0) in vec3 aPosition;
 layout(location=1) in vec3 aNormal;
 layout(location=2) in vec3 aColor;
+layout(location=3) in vec2 aUv;
 uniform mat4 uViewProjection;
 uniform mat4 uLightProjection;
 out vec3 vPosition;
 out vec3 vNormal;
 out vec3 vColor;
+out vec2 vUv;
 out vec4 vLight;
 void main() {
   vPosition = aPosition;
   vNormal = aNormal;
   vColor = aColor;
+  vUv = aUv;
   vLight = uLightProjection * vec4(aPosition, 1.0);
   gl_Position = uViewProjection * vec4(aPosition, 1.0);
 }`;
@@ -49,9 +52,13 @@ precision highp float;
 in vec3 vPosition;
 in vec3 vNormal;
 in vec3 vColor;
+in vec2 vUv;
 in vec4 vLight;
 out vec4 fragColor;
 uniform sampler2D uShadowMap;
+uniform sampler2D uTexture;
+uniform int uHasTexture;
+uniform int uAlphaTest;
 uniform vec3 uCamera;
 uniform vec3 uSunDirection;
 uniform vec3 uFogColor;
@@ -123,7 +130,13 @@ void main() {
     if(!gl_FrontFacing) geoN=-geoN;
     vec3 eye=normalize(uCamera-vPosition);
     vec3 p=vPosition;
-    vec3 base=max(vColor,vec3(0.001));
+    vec3 base=vColor;
+    if(uHasTexture==1) {
+      vec4 texel=texture(uTexture,vUv);
+      if(uAlphaTest==1 && texel.a<0.5) discard;
+      base*=texel.rgb;
+    }
+    base=max(base,vec3(0.001));
     bool water=(uMaterial==5 && uWater==1);
     float roughness=0.82;
     vec3 n=geoN;
