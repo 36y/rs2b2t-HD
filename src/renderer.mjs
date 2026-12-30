@@ -953,7 +953,7 @@ export class HdRenderer {
     gl.uniform1f(u.uAspect,this.canvas.width/this.canvas.height);
     gl.uniform1f(u.uSSAO,config.ssao?1:0);
     gl.uniform1f(u.uExposure,config.exposure);
-    gl.uniform1f(u.uBloomStrength,config.bloom?0.55:0);
+    gl.uniform1f(u.uBloomStrength,config.bloom?0.28:0);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
     gl.bindVertexArray(null);

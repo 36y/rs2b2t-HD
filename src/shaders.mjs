@@ -153,11 +153,11 @@ float shadowVisibility(vec3 n, vec3 geoN) {
     if (p.x <= 0.0 || p.y <= 0.0 || p.x >= 1.0 || p.y >= 1.0 ||
         p.z <= 0.0 || p.z >= 1.0) return 1.0;
     float bias = max(0.0007, 0.0025*(1.0-dot(geoN,uSunDirection)));
-    int samples = uShadowKernel == 2 ? 16 : 8;
-    float rotation = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    int samples = uShadowKernel == 2 ? 12 : 8;
+    float rotation = float(cascade) * 1.0471976;
     // Soft penumbra radius grows slightly toward the cascade edge and with distance.
     float cascadeT = cascade == 0 ? vViewDepth / max(uCascadeSplits[0], 0.001) : 1.0;
-    float radius = mix(1.6, 3.0, cascadeT);
+    float radius = mix(1.25, 2.2, cascadeT);
     float visible = 0.0;
     for (int i = 0; i < 16; i++) {
       if (i >= samples) break;
@@ -281,11 +281,10 @@ void main() {
         if(uMaterials==1 && uMaterial==1) {
           float detailFade=1.0-smoothstep(38.0,105.0,dist);
           float macro=textureNoise(vPosition*0.28,geoN);
-          float micro=textureNoise(vPosition*3.7,geoN);
-          float grain=textureNoise(vPosition*12.1,geoN);
-          float variation=(macro-0.5)*0.32+((micro-0.5)*0.28+(grain-0.5)*0.10)*detailFade;
-          base*=1.0+variation*1.5;
-          base=mix(base,base*vec3(1.15,0.95,0.71),smoothstep(0.50,0.79,macro)*0.25);
+          float micro=textureNoise(vPosition*2.1,geoN);
+          float variation=(macro-0.5)*0.24+((micro-0.5)*0.12)*detailFade;
+          base*=1.0+variation*1.1;
+          base=mix(base,base*vec3(1.15,0.95,0.71),smoothstep(0.50,0.79,macro)*0.20);
           roughness=0.85;
         }
         if(uMaterials==1) {
@@ -298,12 +297,12 @@ void main() {
             sampleDetailWorld(layer,scale,vPosition,geoN,dCol,dPerturb,dRough);
             float refLuma=max(uDetailAvgLuma[layer],0.03);
             vec3 ratio=dCol/refLuma;
-            float blend = uAssetLibrary == 1 ? (uHasTexture==1 ? 0.45 : 0.78) : (uHasTexture==1 ? 0.42 : 0.65);
+            float blend = uAssetLibrary == 1 ? (uHasTexture==1 ? 0.36 : 0.58) : (uHasTexture==1 ? 0.36 : 0.55);
             base*=mix(vec3(1.0),ratio,blend);
             float macro=0.88+0.24*noise(vPosition.xz*0.16+vec2(5.3,9.1)+vPosition.y*0.7);
             base*=macro;
             roughness=mix(roughness,dRough,0.6);
-            n=normalize(geoN+dPerturb*(uHasTexture==1?0.42:0.62));
+            n=normalize(geoN+dPerturb*(uHasTexture==1?0.30:0.42));
           }
         }
       }
@@ -342,7 +341,7 @@ void main() {
       vec3 reflectDir=normalize(reflect(-eye,n));
       reflectDir.y=abs(reflectDir.y)+0.02;
       vec3 reflection=skyBase(normalize(reflectDir),uSunDirection,uSunColor,uFogColor);
-      vec3 transmitLight=hemisphere*uAmbientStrength+uSunColor*NdotL*visible*0.55;
+      vec3 transmitLight=hemisphere*uAmbientStrength+uSunColor*NdotL*visible*0.48;
       vec3 transmitted=body*transmitLight;
       if(uHasRefraction==1) {
         vec2 screenUv=gl_FragCoord.xy/uResolution;
@@ -365,7 +364,7 @@ void main() {
         foamNoise=textureNoise(vPosition*1.25,vec3(0.0,1.0,0.0));
       }
       float foam=smoothstep(0.72,0.98,shore)*(0.45+0.55*foamNoise);
-      vec3 foamLight=hemisphere*uAmbientStrength+uSunColor*max(NdotL,0.2)*1.1;
+      vec3 foamLight=hemisphere*uAmbientStrength+uSunColor*max(NdotL,0.2)*0.85;
       vec3 foamTint=uAssetLibrary==1 ? uWaterFoamColor : vec3(0.86,0.92,0.94);
       color=mix(color,foamTint*foamLight,clamp(foam,0.0,0.72));
       roughness=0.06;
@@ -377,7 +376,7 @@ void main() {
       float glint=(pow(nh,sharp)*2.2+pow(nh,max(sharp*0.18,24.0))*0.22)*visible*glintAmt;
       color+=uSunColor*glint;
     } else {
-      color=base*(hemisphere*uAmbientStrength+uSunColor*NdotL*visible*1.12);
+      color=base*(hemisphere*uAmbientStrength+uSunColor*NdotL*visible*0.88);
       if(uMaterial==4 && uMaterials==1) {
         float back=max(dot(-n,uSunDirection),0.0);
         color+=base*uSunColor*back*(0.35+0.45*max(dot(n,eye),0.0))*0.42;
@@ -526,15 +525,14 @@ float ambientOcclusion(vec2 uv,float d) {
     vec3 up=abs(n.z)<0.999?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);
     vec3 tangent=normalize(cross(up,n));
     vec3 bitangent=cross(n,tangent);
-    float angle=hash12(gl_FragCoord.xy)*6.2831853;
-    const int SAMPLES=12;
-    float radius=0.65;
-    float bias=0.022;
+    const int SAMPLES=8;
+    float radius=0.38;
+    float bias=0.045;
     float occ=0.0;
     for(int i=0;i<SAMPLES;i++){
       float fi=float(i);
       float r=sqrt((fi+0.5)/float(SAMPLES));
-      float theta=fi*2.39996323+angle;
+      float theta=fi*2.39996323;
       vec2 disk=vec2(cos(theta),sin(theta))*r;
       float z=sqrt(max(0.0,1.0-r*r));
       vec3 dir=normalize(tangent*disk.x+bitangent*disk.y+n*z);
@@ -548,9 +546,9 @@ float ambientOcclusion(vec2 uv,float d) {
       float sceneDist=linearDepth(sd);
       float sampleDist=-sp.z;
       float delta=sampleDist-sceneDist;
-      if(delta>bias) occ+=smoothstep(0.0,1.0,radius/max(delta,1e-4));
+      if(delta>bias && delta<radius*3.0) occ+=smoothstep(0.0,1.0,radius/max(delta,1e-4));
     }
-    return clamp(pow(1.0-occ/float(SAMPLES),1.5),0.0,1.0);
+    return clamp(pow(1.0-occ/float(SAMPLES),1.35),0.0,1.0);
 }
 vec3 fxaa(vec2 uv) {
     vec3 rgbM=texture(uScene,uv).rgb;
@@ -563,11 +561,11 @@ vec3 fxaa(vec2 uv) {
     float lM=dot(rgbM,L), lN=dot(rgbN,L), lS=dot(rgbS,L), lE=dot(rgbE,L), lW=dot(rgbW,L);
     float lMin=min(lM,min(min(lN,lS),min(lE,lW)));
     float lMax=max(lM,max(max(lN,lS),max(lE,lW)));
-    if(lMax-lMin<max(0.035,lMax*0.14)) return rgbM;
+    if(lMax-lMin<max(0.055,lMax*0.18)) return rgbM;
     vec2 dir=vec2(-(lN-lS),(lE-lW));
     float reduce=max((lN+lS+lE+lW)*0.03125,0.0078125);
     float rcp=1.0/(min(abs(dir.x),abs(dir.y))+reduce);
-    dir=clamp(dir*rcp,-8.0,8.0)*texel;
+    dir=clamp(dir*rcp,-4.0,4.0)*texel;
     vec3 rgbA=0.5*(texture(uScene,uv+dir*(1.0/3.0-0.5)).rgb+texture(uScene,uv+dir*(2.0/3.0-0.5)).rgb);
     vec3 rgbB=rgbA*0.5+0.25*(texture(uScene,uv-dir*0.5).rgb+texture(uScene,uv+dir*0.5).rgb);
     float lB=dot(rgbB,L);
@@ -577,6 +575,7 @@ vec3 fxaa(vec2 uv) {
 void main() {
     float depth=texture(uDepth,vUv).r;
     float ao=uSSAO>0.5?ambientOcclusion(vUv,depth):1.0;
+    ao=mix(1.0,ao,0.68);
     vec3 scene=fxaa(vUv)*ao;
     vec3 color=scene+texture(uBloom,vUv).rgb*uBloomStrength;
     color=tonemap(color,uExposure);
@@ -586,6 +585,5 @@ void main() {
     color=mix(vec3(luma),color,1.015);
     color=(color-0.5)*1.025+0.5;
     color=clamp(color,0.0,1.0);
-    float dither=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;
-    fragColor=vec4(color+dither/255.0,1.0);
+    fragColor=vec4(color,1.0);
 }`;

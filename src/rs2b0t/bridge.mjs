@@ -24,62 +24,62 @@ const QUALITY_CONFIGS = {
     bloom: false, ssao: false, shadowResolution: 512, shadowDistance: 16,
     shadowKernel: 0, shadowCascades: 1, renderScale: 1,
     maxDrawDistance: 34, fpsLimit: 30, fogDensity: 0.006,
-    exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
+    exposure: 0.9, ambientStrength: 0.62, sunDirection: [-0.35, 0.86, 0.35],
   },
   medium: {
     quality: 'medium', shadows: true, fog: true, materials: true, water: true,
     bloom: false, ssao: false, shadowResolution: 1024, shadowDistance: 20,
     shadowKernel: 1, shadowCascades: 1, renderScale: 1,
     maxDrawDistance: 40, fpsLimit: 60, fogDensity: 0.006,
-    exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
+    exposure: 0.9, ambientStrength: 0.62, sunDirection: [-0.35, 0.86, 0.35],
   },
   high: {
     quality: 'high', shadows: true, fog: true, materials: true, water: true,
     bloom: true, ssao: true, shadowResolution: 2048, shadowDistance: 24,
-    shadowKernel: 2, shadowCascades: 2, renderScale: 1,
+    shadowKernel: 1, shadowCascades: 2, renderScale: 1,
     maxDrawDistance: 45, fpsLimit: 60, fogDensity: 0.006,
-    exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
+    exposure: 0.9, ambientStrength: 0.62, sunDirection: [-0.35, 0.86, 0.35],
   },
   ultra: {
     quality: 'ultra', shadows: true, fog: true, materials: true, water: true,
     bloom: true, ssao: true, shadowResolution: 2048, shadowDistance: 32,
     shadowKernel: 2, shadowCascades: 3, renderScale: 1,
     maxDrawDistance: 55, fpsLimit: 60, fogDensity: 0.006,
-    exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
+    exposure: 0.9, ambientStrength: 0.62, sunDirection: [-0.35, 0.86, 0.35],
   },
   multiclient: {
     quality: 'medium', shadows: true, fog: true, materials: true, water: true,
     bloom: false, ssao: false, shadowResolution: 1024, shadowDistance: 18,
     shadowKernel: 1, shadowCascades: 1, renderScale: 1,
     maxDrawDistance: 36, fpsLimit: 30, fogDensity: 0.006,
-    exposure: 1.0, ambientStrength: 0.85, sunDirection: [-0.35, 0.86, 0.35],
+    exposure: 0.9, ambientStrength: 0.62, sunDirection: [-0.35, 0.86, 0.35],
   },
 };
 const DEFAULT_SCALE = { low: 0.65, medium: 0.85, high: 1, ultra: 1, multiclient: 0.75 };
 const QUALITY_ALIASES = { multclient: 'multiclient', multi: 'multiclient' };
 const QUALITY_LEVELS = Object.freeze(['low', 'medium', 'high', 'ultra', 'multiclient']);
-const REFINEMENT_BY_QUALITY = Object.freeze({ low: false, medium: false, high: true, ultra: true, multiclient: false });
+const REFINEMENT_BY_QUALITY = Object.freeze({ low: false, medium: false, high: false, ultra: false, multiclient: false });
 
 const ENVIRONMENTS = {
   temperate: {
     sunColor: [1.0, 0.93, 0.82], fogColor: [0.24, 0.37, 0.53],
     ambientSkyColor: [0.55, 0.72, 0.92], ambientGroundColor: [0.42, 0.38, 0.30],
-    exposure: 1.12, fogDensity: 0.010,
+    exposure: 0.92, fogDensity: 0.010,
   },
   desert: {
     sunColor: [1.0, 0.91, 0.76], fogColor: [0.52, 0.44, 0.31],
     ambientSkyColor: [0.72, 0.70, 0.62], ambientGroundColor: [0.52, 0.42, 0.28],
-    exposure: 1.08, fogDensity: 0.007,
+    exposure: 0.9, fogDensity: 0.007,
   },
   swamp: {
     sunColor: [0.94, 0.93, 0.80], fogColor: [0.24, 0.33, 0.25],
     ambientSkyColor: [0.46, 0.60, 0.52], ambientGroundColor: [0.30, 0.34, 0.22],
-    exposure: 1.06, fogDensity: 0.012,
+    exposure: 0.9, fogDensity: 0.012,
   },
   north: {
     sunColor: [0.98, 0.94, 0.87], fogColor: [0.27, 0.39, 0.55],
     ambientSkyColor: [0.52, 0.68, 0.90], ambientGroundColor: [0.38, 0.38, 0.35],
-    exposure: 1.08, fogDensity: 0.010,
+    exposure: 0.92, fogDensity: 0.010,
   },
 };
 
@@ -228,6 +228,10 @@ function createAdapter(client) {
     locNameCache: new Map(),
     lightKey: '',
     objectLights: [],
+    adaptiveScale: 1,
+    frameIntervalEma: 16,
+    adaptiveFrames: 0,
+    lastAdaptiveChange: 0,
   };
 
   if (!state.library) {
@@ -443,8 +447,9 @@ function createAdapter(client) {
     if (!state.sizeDirty && Math.abs(prev.width - cssW) < 0.01 && Math.abs(prev.height - cssH) < 0.01 && prev.dpr === dpr) return;
     state.sizeDirty = false;
     state.clientRect = { width: cssW, height: cssH, dpr };
-    let width = Math.max(1, Math.round(cssW * dpr * state.settings.resolutionScale));
-    let height = Math.max(1, Math.round(cssH * dpr * state.settings.resolutionScale));
+    const adaptive = Math.max(0.6, Math.min(1, state.adaptiveScale));
+    let width = Math.max(1, Math.round(cssW * dpr * state.settings.resolutionScale * adaptive));
+    let height = Math.max(1, Math.round(cssH * dpr * state.settings.resolutionScale * adaptive));
     const pixels = width * height;
     if (pixels > MAX_PIXELS) {
       const k = Math.sqrt(MAX_PIXELS / pixels);
@@ -460,6 +465,7 @@ function createAdapter(client) {
     state.stats.height = state.renderer.stats.height;
     state.stats.pixelRatio = dpr;
     state.stats.resolutionScale = state.settings.resolutionScale;
+    state.stats.adaptiveScale = adaptive;
     state.stats.quality = state.settings.quality;
     state.lastUiTemp = null;
   }
@@ -654,7 +660,22 @@ function createAdapter(client) {
       st.lastError = null;
       if (st.lastFrameAt) {
         const dt = frameStart - st.lastFrameAt;
-        if (dt > 0) st.fps = Math.round(1000 / dt);
+        if (dt > 0 && dt < 250) {
+          state.frameIntervalEma = state.frameIntervalEma * 0.85 + dt * 0.15;
+          st.fps = Math.round(1000 / Math.max(1, state.frameIntervalEma));
+          state.adaptiveFrames++;
+          const t = performance.now();
+          if (state.adaptiveFrames >= 45 && t - state.lastAdaptiveChange > 1200) {
+            const target = state.frameIntervalEma > 24 ? Math.max(0.62, state.adaptiveScale * 0.88)
+              : state.frameIntervalEma < 16 ? Math.min(1, state.adaptiveScale * 1.06) : state.adaptiveScale;
+            if (Math.abs(target - state.adaptiveScale) > 0.02) {
+              state.adaptiveScale = target;
+              state.sizeDirty = true;
+              state.lastAdaptiveChange = t;
+              state.adaptiveFrames = 0;
+            }
+          }
+        }
       }
       st.lastFrameAt = frameStart;
       if (now - state.lastUiUpdate > 500) {

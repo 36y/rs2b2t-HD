@@ -51,3 +51,9 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 - Reproduced `python scripts/import-rlhd-assets.py <RLHD checkout>`; regenerated 32 layers / 64 payloads from 54 licensed source files with attribution/notices.
 - Local-engine native captures at 1920x1253 backing: assets ready, 32 layers, 0 page errors; inspected Lumbridge castle/river/swamp, Varrock, Falador, Al Kharid and closeups. Environment classification is fixed and conditional seasonal profiles are skipped; Ultra tracked memory is ~168-184 MiB after shadow-cap. Character Phong refinement, object override lookup, conditional-environment filtering and point-light shader path were validated in the local Varrock capture (0 page errors, 32 layers, 184 MiB tracked Ultra); UI remains classic-resolution.
 
+
+## HD-10 optimisation pass (2026-12-30)
+- Disabled default Phong refinement on all presets; explicit user option remains (removes 4x dynamic geometry rebuild/upload and tessellation wobble).
+- Adaptive internal resolution (0.62?1.0) based on measured frame interval; High shadow kernel reduced to 8 taps; SSAO deterministic 8-sample with tighter radius/range and no per-pixel noise; shadow PCF fixed rotation; FXAA weaker; dither removed; bloom 0.28; terrain/model micro-noise reduced.
+- Lighting recalibrated: base exposure 0.90?0.92, ambient 0.62, sun diffuse 0.88, environment strength/colour clamps; local Varrock capture visually balanced with no excessive washout.
+- Tests: 33/33 and syntax checks passed; local build + capture 0 page errors. NG deployment validated by build and guarded rollback backup.
