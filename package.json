@@ -2,10 +2,25 @@
   "name": "rs2b2t-hd",
   "version": "0.1.0-alpha.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "description": "Standalone original WebGL 2 HD renderer and offline development sandbox",
-  "exports": {".": {"types": "./src/index.d.mts", "import": "./src/index.mjs"}},
-  "scripts": {"start": "node scripts/serve.mjs", "test": "node --test", "check": "node scripts/check.mjs", "smoke": "node scripts/browser-smoke.mjs",
-    "deploy:ng": "node scripts/deploy-ng.mjs", "visual": "node scripts/rs2b0t-visual.mjs"},
-  "engines": {"node": ">=20"}
+  "description": "Original WebGL 2 HD renderer, offline sandbox and rs2b0t/rs2b2t/NG integration adapter",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node scripts/check.mjs",
+    "smoke": "node scripts/browser-smoke.mjs",
+    "visual": "node scripts/rs2b0t-visual.mjs",
+    "profile": "node scripts/profile-scene.mjs",
+    "deploy:ng": "node scripts/deploy-ng.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

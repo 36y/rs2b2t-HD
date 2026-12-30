@@ -8,7 +8,8 @@ import { mkdir } from 'node:fs/promises';
 const OUT = process.argv[2] || 'artifacts/visual';
 const FILTER = process.argv[3] || 'all';
 const BASE = process.env.RS2B0T_BASE || 'http://127.0.0.1:8890';
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const CHROME = process.env.CHROME_PATH || '';
+const TEST_PASS = process.env.RS2B0T_TEST_PASS || 'test';
 const STOPS = [
   { name: 'lumbridge', x: 3220, z: 3220, yaw: 0, pitch: 160, dist: 800 },
   { name: 'varrock', x: 3210, z: 3424, yaw: 0, pitch: 160, dist: 800 },
@@ -19,9 +20,9 @@ const STOPS = [
   { name: 'river', x: 3236, z: 3220, yaw: 0, pitch: 124, dist: 1200 },
   { name: 'al-kharid', x: 3290, z: 3170, yaw: 0, pitch: 160, dist: 800 },
 ];
-const launch = existsSync(CHROME)
+const launch = CHROME && existsSync(CHROME)
   ? { executablePath: CHROME, headless: !process.env.HEADED }
-  : { channel: 'chrome', headless: !process.env.HEADED };
+  : { headless: !process.env.HEADED };
 await mkdir(OUT, { recursive: true });
 const browser = await chromium.launch({
   ...launch,
@@ -35,7 +36,7 @@ try {
   await page.goto(`${BASE}/bot.html`);
   await page.waitForFunction(() => window.rs2b0t?.client?.constructor?.loopCycle > 10, null, { timeout: 120000 });
   const user = 'vis' + Date.now().toString(36).slice(-5) + Math.floor(Math.random() * 100);
-  await page.evaluate(([u]) => { const c = window.rs2b0t.client; c.loginUser = u; c.loginPass = 'test'; void c.login(u, 'test', false); }, [user]);
+  await page.evaluate(([u, p]) => { const c = window.rs2b0t.client; c.loginUser = u; c.loginPass = p; void c.login(u, p, false); }, [user, TEST_PASS]);
   await page.waitForFunction(() => { const c = window.rs2b0t?.client; return c?.ingame && c?.sceneState === 2; }, null, { timeout: 120000 });
   await page.waitForTimeout(2500);
   const box = await page.evaluate(() => document.getElementById('canvas').getBoundingClientRect().toJSON());

@@ -2,3 +2,13 @@ node_modules/
 coverage/
 artifacts/
 .DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.log
+*-hd-backups/
+out/
+.vscode/
+.idea/
+Thumbs.db

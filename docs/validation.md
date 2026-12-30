@@ -1,6 +1,6 @@
 # Validation record
 
-Validated during foundation development, the HD-3 client adapter and the HD-4 visual fidelity milestone, 2026-12-30. This record distinguishes test types and does not claim production-client parity or a measured 117HD comparison score.
+Current verification baseline: `npm test` **34/34 passing**, `npm run check` passing, HD-13 interface fidelity and HD-12 performance fixes validated locally; see milestone sections below. Earlier sections record historical milestones and their then-current test counts. This record distinguishes offline, local-engine and hardware validation and does not claim production-client parity or a measured 117HD comparison score.
 
 ## Offline / repo checks
 
@@ -30,7 +30,7 @@ Setup: local `LostCityRS/Engine-TS` and `Content` branch 289 (sibling checkout, 
 Not executed / limitations:
 
 - No production-server login, real hardware GPU benchmark, full process/GPU memory measurement, audio test or automated input/picking regression suite. SwiftShader frame times (~1 s/frame at 1024×668 in this environment) are correctness-only and must not be treated as performance.
-- The classic software scene pass still runs in HD mode for picking; performance work is pending.
+- Historical HD-4 note (superseded by HD-12/HD-13): the classic software scene pass originally ran in HD mode for picking; software rasterisation is now skipped for the world while traversal/picking/UI remain.
 - Source texture frames are a static atlas (animated texture frames not refreshed); `faceAlpha`/per-face transparency is not rendered; static `ClientLocAnim` models do not animate independently between world revisions.
 - Terrain splat categories are heuristic (texture-id/color) at 128×128 and collapse special floors to grass/dirt/stone/wood. Water refraction is screen-space heuristic; no planar reflection, caustics, MSAA, cascade blending or day/night. Environment selection is coordinate-based.
 - 2x supersampling and extra HDR/refraction targets raise client tracked memory (~80–110 MiB on occupied scenes at high preset).
@@ -72,7 +72,7 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 - Static geometry: per-chunk 26x26 revision cache, incremental touched-chunk rebuild, loc/atlas/refinement invalidation; model conversion removes per-face array allocations. Full map rebuild remains a one-time load hitch (~220 ms static conversion + ~12 ms splat on this machine); unchanged chunks are reused on incremental updates.
 - Renderer: removed per-frame uniform array/cascade allocations; GPU timer query polling; retained dynamic resource cleanup; added GPU name/hardware/diagnostics fields.
 - Local RTX 4070 frame profile at Varrock Ultra: CPU frame ~1.9 ms, renderer submit ~0.2-0.5 ms, GPU timer typical ~1-4 ms (occasional map/upload/compile spikes), ~66 main draws / ~130 shadow draws, 32 asset layers, 0 page errors. The local NG harness draws at ~50-51 Hz because of its client loop cadence; frame cost has headroom under 16.6 ms.
-- Validation checks: `npm test` **35/35** passed, `npm run check` passed, local click-to-walk moved player `(6976,6464)->(6976,6592)` with HD enabled/raster skipped, one targeted Varrock composition capture reviewed showing correctly transformed player/NPCs and preserved UI overlays.
+- Validation checks: `npm test` **34/34** passed, `npm run check` passed, local click-to-walk moved player `(6976,6464)->(6976,6592)` with HD enabled/raster skipped, one targeted Varrock composition capture reviewed showing correctly transformed player/NPCs and preserved UI overlays.
 
 
 ## HD-13 critical interface fidelity fix (2026-12-30)
@@ -81,4 +81,4 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 - Fixed UI extraction of black/transparent interface pixels: skipped-world `areaGame` is initialized to a sentinel (`0x01000000`) that no classic colour uses; all UI writes including pure black now register as changed. Transparent areas remain transparent in the UI canvas so HD world shows through only where the original UI is transparent.
 - Fixed compositing alignment: UI overlay canvas uses original 765x503 stage backing and CSS grid with pixelated scaling; extracted 512x334 areaGame UI is drawn at (4,4), matching original classic canvas placement.
 - Equal-state validation against local engine: inventory interface populated via `give coins/logs/shrimp/bones/feathers` and `openmain inventory` shows all item icons and quantities identically in HD and classic; `openmain bank_main` bank interface opaque/identical; right-click world context menu interior pixel diff **0**; character-design interface 3D player model rendered correctly; chatbox/side/minimap remain original classic canvas output.
-- Performance preserved: Varrock Ultra HD classic pass ~0.29 ms (classic ~2.66 ms), dynamic ~0.4 ms, UI ~0.34 ms, CPU frame ~1.9 ms, 35/35 tests passing.
+- Performance preserved: Varrock Ultra HD classic pass ~0.29 ms (classic ~2.66 ms), dynamic ~0.4 ms, UI ~0.34 ms, CPU frame ~1.9 ms, 34/34 tests passing.

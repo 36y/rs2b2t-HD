@@ -1,18 +1,34 @@
 # rs2b2t-HD
 
-**HD-2 foundation · 0.1.0-alpha.1**
+An original, lightweight WebGL 2 HD renderer for the **rs2b0t / rs2b2t / NG** client. **NG, rs2b0t and rs2b2t are the same client/codebase**; this repository contains one standalone renderer plus one thin integration adapter, not separate ports.
 
-An independent, lightweight HD rendering engine for the rs2b2t / rs2b0t / NG client (the same client codebase). The long-term aim is the visual quality and configurability associated with 117HD, while keeping its own renderer, original artwork and assets, and simple client integration.
+The project aims for 117HD-class visual quality and configurability while keeping its own renderer, original shaders, reproducible licensed asset pack and minimal client hooks. It never bundles the game client, game cache, accounts, server files or proprietary Jagex assets: the runtime adapter reads geometry, palettes and textures from the user's running client.
 
-This is an early foundation, not a finished client plugin or a claim of feature parity. The included landscape is an original synthetic development fixture, not a game map. No game account, cache, network connection, or client modification is needed for development.
+![Offline WebGL 2 sandbox preview](docs/preview.png)
 
-![Original synthetic scene preview from the offline WebGL 2 sandbox](docs/preview.png)
+*Safe-to-publish capture of the original synthetic offline fixture (`npm start`), not a live game screenshot. Live-client validation captures are intentionally generated into the gitignored `artifacts/` directory because they contain third-party game content.*
 
-*Offline sandbox capture of the original synthetic fixture, not a live in-game screenshot.*
+## Current graphical capabilities
 
-## Quick start
+- **Native-resolution world rendering:** dedicated WebGL 2 canvas over the world viewport (no 512×334 readback/upscale). Low / Medium / High / Ultra / Multi-client presets, resolution scale, fixed native default, opt-in adaptive resolution and optional FXAA (default off for crisp rendering).
+- **Custom GLSL ES 3.00 pipeline:** world-space sky and sun, warm directional sunlight, ambient sky/ground fill, 1–3 cascade directional shadow maps with soft PCF, depth-aware sun-tinted fog, Fresnel water with screen-space refraction, shoreline foam/depth masks, foliage translucency, ACES tone mapping and optional bloom/SSAO/FXAA post-processing with direct-render fallback if float render targets are unavailable.
+- **Materials and terrain:** 32-layer imported RLHD material pack (albedo/normal/roughness arrays) with procedural fallback, splat-mapped terrain (grass/dirt/stone/wood), water material controls, texture-ID material classification, crease-aware model normals, static/dynamic material inference, anisotropic filtering up to 16× and mipmaps.
+- **Environment and lighting:** 225 imported RLHD environment profiles, 119 non-conditional coordinate/plane-mapped areas, 9 sky presets, 1,203 coordinate point lights, 2,126 object-keyed light templates (1,546 names), up to 8 nearby local lights, plus regional climate fallback.
+- **Cross-revision compatibility:** semantic material names (409), normalized-name/fingerprint compatibility matching, manual overrides, ~19.7k object override names and 1,229 NPC override names. Modern OSRS numeric IDs are never treated as revision-289 IDs.
+- **Performance (HD-12/HD-13):** HD mode skips classic software rasterisation, face projection/sorting and texture animation **for the 3D world only** while preserving scene traversal, ground/entity picking, interfaces, plugins and instant classic fallback. Static geometry uses per-26×26-chunk revision caching with incremental rebuilds. Dynamic entities use cached local geometry and per-mesh GPU translation/yaw transforms, so movement/rotation does not remesh or re-upload; animation variants and recently used GPU resources are retained.
+- **Mandatory interface fidelity:** HD enhances **only** the 3D world. Bank, inventory, equipment, shop, trade, context menus, chatbox, minimap, tabs, skill/prayer/spellbook, dialogue, tooltips, hitsplats, interface-based 3D models, fonts, borders, buttons and plugin/nav overlays are produced by the original NG classic pipeline. The UI overlay uses the original 765×503 stage grid/pixelated scaling, captures black/alpha UI pixels over a sentinel background, and stays transparent where original UI was transparent so the HD world shows through.
+- **Diagnostics:** in-client panel shows FPS, total CPU frame time, renderer submit time, GPU timer-query time (when supported), classic-pass time, static/dynamic/UI extraction time, draw calls/shadows, GPU name, hardware flag, heap, tracked GPU bytes and internal resolution. Stage 2 profiler: `npm run profile`.
+- **Fallback and lifecycle:** F8 / bottom-left button / `?hd=0`, context-loss fallback and recovery, per-client renderer isolation, guarded NG deployment with automatic backup/rollback.
 
-Requires Node.js 20+ and a browser with WebGL 2. There are no runtime package dependencies, bundler, or external asset downloads.
+## Requirements
+
+- Node.js **20+** for the sandbox, tests and scripts (no runtime npm dependencies).
+- A browser with WebGL 2 for the sandbox and client.
+- Optional: Python 3 for asset/shader validation scripts, Playwright + Chromium for browser tests and visual captures.
+- For client integration: an existing rs2b0t/NG checkout and its normal build tools (Bun) and, for live/client integration tests, a local LostCityRS-style revision-289 engine/content pair.
+- For hardware profiling: a hardware-accelerated GPU. Software SwiftShader frame times are correctness-only, not performance numbers.
+
+## Quick start (offline sandbox)
 
 ```sh
 git clone https://github.com/36y/rs2b2t-HD.git
@@ -20,14 +36,16 @@ cd rs2b2t-HD
 npm start
 ```
 
-Open **http://127.0.0.1:4173**. Drag to orbit the camera, scroll to zoom, and change the graphics preset and effects. For the offline checks:
+Open **http://127.0.0.1:4173**. Drag to orbit, scroll to zoom, and change presets/effects. This renders the original procedural fixture only; it needs no game account, cache, network or client modification.
+
+## Tests, checks and tooling
 
 ```sh
-npm test
-npm run check
+npm test                         # 34 automated tests
+npm run check                    # syntax checks across src/scripts/sandbox/test
 ```
 
-Optional browser smoke (requires a local Chromium installation; the software renderer is useful for correctness, not GPU performance):
+Optional browser smoke (offline fixture, SwiftShader is fine for correctness):
 
 ```sh
 npm install --no-save playwright
@@ -35,68 +53,91 @@ npx playwright install chromium
 npm run smoke
 ```
 
-### rs2b0t / rs2b2t client adapter
+Optional shader validation (requires Mesa/EGL, typically Linux):
 
-Install the renderer and the minimal client hooks into an rs2b0t checkout, then rebuild and deploy the bot client with its normal tools:
+```sh
+python3 scripts/validate-shaders.py
+```
+
+Optional local-engine tools (require Playwright + a running local engine serving the patched client; see `docs/validation.md`):
+
+```sh
+npm run profile                  # hardware frame-time/diagnostics profile (no screenshots)
+npm run visual                   # repeatable fixed-camera real-scene captures
+```
+
+Useful environment variables: `RS2B0T_BASE` (default `http://127.0.0.1:8890`), `CHROME_PATH`, `RS2B0T_TEST_PASS` (local test account password, default `test`), `HD_QUALITY`, `PROFILE_SAMPLES`, `HD_ANGLE`. Output screenshots/profiles go under gitignored `artifacts/`.
+
+Asset regeneration from a licensed RLHD checkout (only if updating the imported pack):
+
+```sh
+python scripts/import-rlhd-assets.py /path/to/RLHD
+npm test
+```
+
+## NG / rs2b0t / rs2b2t integration
+
+NG, rs2b0t and rs2b2t are different names for the same client. Do not create a separate playable client or launcher. `scripts/install-rs2b0t.mjs` copies the standalone source into `<client>/src/hd/` and applies minimal, idempotent hooks:
+
+- `Client.ts`: `beforeWorldRender`/`afterWorldRender` around `world.renderAll`, `afterGameOverlays` before `areaGame.draw(4,4)`, `afterClientFrame`, and `Model`/`Pix3D` raster-flag resets after the world pass.
+- `World.ts`: `revision`, per-chunk revision counters for incremental static rebuilds, and `hdSkipRaster` in `renderAll`.
+- `Model.ts` / `Pix3D.ts`: HD-only raster fast paths; picking/interface software rendering remains available.
+
+Manual integration:
 
 ```sh
 node scripts/install-rs2b0t.mjs /path/to/rs2b0t
 cd /path/to/rs2b0t
-bun run build:bot
+TARGET=local bun run build:bot
 ```
 
-The adapter keeps a dedicated native-resolution WebGL 2 world canvas and transparent UI overlay per client, extracts terrain, walls, decor, scenery and dynamic entity models from the loaded scene, and presents directly over the game area. In HD mode the classic software rasterisation, face projection/sorting and texture animation pass are skipped while scene traversal, ground/entity picking, UI and bot/plugin overlays remain active for input and instant fallback. Static geometry/material chunks and dynamic local geometry are cached; dynamic movement/yaw is applied by per-mesh GPU transforms instead of rebuilding meshes. Toggle HD with the bottom-left button or **F8**; use `?hd=0` to start in classic mode. `window.__hdClient` exposes `enable()`, `disable()`, `toggle()`, `stats` and `renderer` for diagnostics. See [integration notes](docs/rs2b0t-integration.md) and [validation](docs/validation.md) for the validated client revision and current limitations.
+Guarded deployment into an existing NG checkout (recommended; validates package, backs up sources + `out/`, rebuilds with existing target, restores on failure):
 
-## What's in this foundation
-
-- Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
-- Original GLSL ES 3.00 shaders: world-space sky and sun, warm sunlight, ambient sky/ground fill, cascaded texel-stable soft shadow PCF, depth-aware sun-tinted fog, physically-inspired Fresnel specular, foliage translucency and exposure/color grading.
-- Imported 117HD/RLHD material pack (32 layers; 54 licensed source textures, attribution in `assets/rlhd/`), RLHD environment/area profiles, 1,203 coordinate lights plus 2,126 object-keyed light templates, converted sky metadata and name-indexed model overrides, with original runtime-generated procedural textures as fallback; world-space projection and splat-map terrain/water blending. See [RLHD audit](docs/rlhd-audit.md) for counts, licences and compatibility.
-- HDR post-processing on float render targets: threshold bloom, separable blur, depth-based SSAO, FXAA, ACES tone mapping and dithering; screen-space water refraction with shoreline foam/depth masks; automatic direct-render fallback elsewhere.
-- Optional RGBA texture payloads, per-vertex UVs/splat UVs, alpha-tested cutouts, classic-style backface culling, anisotropic filtering/mipmaps, smooth crease-aware model normals, and retained `setDynamic` snapshots over the static scene.
-- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, texture-to-material mapping, static model detail inference, object/NPC override matching, Phong character/static refinement, in-client HD settings panel (quality, resolution scale, anti-alias, adaptive resolution, model refinement, FPS/CPU-frame/GPU-time/classic-pass/draw diagnostics with GPU name and hardware flag), splat-map generation, native-resolution WebGL canvas with DOM UI overlay, camera/coordinate normalization, regional environment profiles, dynamic animation updates, toggle and context-loss recovery.
-- Low / medium / high / ultra presets, configurable render scale, host-controlled frame scheduling, suspend/resume, context loss handling and explicit cleanup.
-- Deterministic procedural landscape, desktop/mobile-responsive viewer, orbit camera, controls and basic counters (not calibrated GPU benchmarks).
-- Offline contract and fixture regression tests, optional browser smoke script, and a standalone package manifest.
-
-## Entry points
-
-| Path | Responsibility |
-|---|---|
-| `src/index.mjs` | Public renderer exports |
-| `src/contract.mjs` | API v1, input validation, quality profiles and limits |
-| `src/renderer.mjs` | WebGL 2 backend, scene resources, passes and lifecycle |
-| `src/shaders.mjs` | Original GLSL shaders |
-| `src/fixture.mjs` | Original seeded synthetic environment |
-| `src/rs2b0t/` | Client camera mapping, texture atlas builder, scene collector and adapter bridge |
-| `src/detail-textures.mjs` | Original runtime-generated tileable HD albedo/normal/roughness detail textures |
-| `scripts/install-rs2b0t.mjs` | Idempotent installer/patcher for an rs2b0t checkout |
-| `scripts/rs2b0t-visual.mjs` | Fixed-camera real-scene screenshot comparison capture tool |
-| `sandbox/` | Offline renderer lab |
-| `test/` | Small regression checks |
-| `docs/` | Design, integration strategy and handoff |
-| `manifest.json` | Proposed versioned add-on metadata (loader not yet implemented) |
-
-**Continuing the project? Start with [HANDOFF.md](HANDOFF.md).** The thin client adapter and HD visual pipeline are in place; the next work is picking extraction, dirty-chunk updates, animated source textures, real-GPU benchmarks and further parity polish.
-
-## Boundaries
-
-The client owns networking, decoded cache data, scene construction, animation, input, interface composition and simulation. The HD engine only consumes geometry and camera state. BlackBox headless mode must never import or initialize graphics. Classic rendering remains the supported fallback (client-side adapter work remains outstanding).
-
-See [architecture](docs/architecture.md), [integration](docs/rs2b0t-integration.md), [validation](docs/validation.md), and [provenance](docs/provenance.md).
-
-## Deploying into an existing NG client
-
-The playable client is the existing rs2b0t-ng checkout; rs2b2t-HD remains the standalone development repository. Confirm the NG path, then run:
-
-```powershell
-node scripts/deploy-ng.mjs "C:\path\to\rs2b0t-ng"
+```sh
+node scripts/deploy-ng.mjs /path/to/rs2b0t-ng
 ```
 
-The tool validates the checkout, backs up `src/client/shell/Client.ts`, `src/client/dash3d/World.ts`, any existing `src/hd/` and `out/` to a sibling `<ng>-hd-backups/<timestamp>/` directory, installs the HD adapter, and rebuilds the checkout using its existing target (`proxy` for NG). It does not touch accounts, settings, plugins, automation or server configuration. If install or build fails, the original files are restored automatically. To roll back a successful deployment:
+Rollback:
 
-```powershell
-node scripts/deploy-ng.mjs "C:\path\to\rs2b0t-ng" --rollback "C:\path\to\rs2b0t-ng-hd-backups\<timestamp>"
+```sh
+node scripts/deploy-ng.mjs /path/to/rs2b0t-ng --rollback /path/to/rs2b0t-ng-hd-backups/<timestamp>
 ```
 
-Inside NG, use **HD: on/off (F8)** for classic fallback and **HD settings** for quality, resolution scale, enhanced model geometry and diagnostics. Settings persist in localStorage per browser profile; each client instance owns an independent renderer and can be toggled separately.
+The tool does not touch accounts, settings, plugins, automation or server configuration. Inside NG use **HD: on/off (F8)** and **HD settings**. `window.__hdClient` exposes `enable()`, `disable()`, `toggle()`, `configure()`, `getConfig()`, `stats`, `renderer`, `setPaused()` and `whenAssetsReady()`.
+
+## Graphics configuration
+
+Defaults: quality `high`, resolution scale `1` (native), anti-alias `off`, adaptive resolution `false`, model refinement `false` (optional Phong/static tessellation; can cost dynamic remeshes/uploads), FPS limit 60 (30 low/multi-client). Quality presets: `low`, `medium`, `high`, `ultra`, `multiclient`. All values can be overridden through `configure(options)`/URL parameters (`?hd=0`, `?hdQuality=`, `?hdScale=`) or persisted in localStorage via the settings panel.
+
+`npm run profile` at Varrock Ultra on an NVIDIA RTX 4070 via ANGLE/D3D11 measured approximately: CPU frame ~1.9–2.4 ms, renderer submit ~0.2–0.3 ms, GPU timer ~1–4 ms typical (transient map/upload spikes), ~66–97 main draws / ~130–155 shadow draws, 32 asset layers. The local NG harness draws at ~50–51 Hz because of its client loop cadence; frame cost has headroom under 16.6 ms. Full map resets still pay a one-time static conversion hitch (~220–290 ms on that machine); steady-state and incremental updates are cached.
+
+## Architecture and documentation
+
+- [Architecture](docs/architecture.md) — renderer API, passes, performance design, adapter/compositing rules.
+- [NG integration](docs/rs2b0t-integration.md) — hooks, scene extraction, caching, interface fidelity, limitations.
+- [Validation record](docs/validation.md) — test runs, visual passes, hardware profile, interface checks.
+- [RLHD audit](docs/rlhd-audit.md) — source audit, compatibility mapping and excluded assets.
+- [Asset provenance](docs/provenance.md) — licence categories and redistribution policy.
+- [Handoff](HANDOFF.md) — complete development state, invariants, metrics, next priorities.
+- [Contributing](CONTRIBUTING.md) — development workflow, tests and submission rules.
+
+## Known limitations
+
+- Full map/region resets rebuild all static chunks once (one-time ~0.2–0.3 s hitch); small in-place updates are incremental.
+- Classic world traversal, picking and interface overlay extraction still run each HD frame; software triangle rasterisation and model projection/sorting are skipped only for the world pass.
+- Texture frames are a static atlas; animated classic texture frames and per-face `faceAlpha` are not yet reproduced. Source textures are normalised to the 256² material array.
+- Terrain splat masks are heuristic at 128²; water refraction is screen-space (no planar reflections/caustics); SSAO is single-pass depth-only; no hardware MSAA or cascade blending yet.
+- Interface regression checks rely on local integration validation; fully automated pixel-regression coverage for every interface/plugin state is still to be added.
+- Live production NG profiling, full multi-client hardware budgets, combat/plugin automation validation and mobile/other-browser testing remain outstanding.
+- Picking/interface changes must always be verified in both HD and classic modes; maintain the original classic pipeline and sentinel-based UI capture contract.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Keep HD limited to the 3D world, preserve original NG interfaces/plugins/automation, keep classic fallback reliable, use native resolution without gratuitous blur, maintain asset licence compliance, and include tests/validation with changes. No game cache, credentials, private server configs, backups or restricted Jagex/117HD assets may be committed.
+
+## Credits and licensing
+
+- **Original project code, shaders, fixture and adapter:** MIT License — see [LICENSE](LICENSE).
+- **Imported RLHD material pack and metadata:** derived from [117HD/RLHD](https://github.com/117HD/RLHD) commit `7084736a64b3c768eb6e7a3de838623fce6366f6`; 54 selected licensed source files (25 CC0-1.0, 25 BSD-2-Clause, 4 Unsplash — Romain Dancre) into 32 material layers / 64 payloads. Attribution and notices: [assets/rlhd/ATTRIBUTION.md](assets/rlhd/ATTRIBUTION.md), [LICENSE-117HD.txt](assets/rlhd/LICENSE-117HD.txt), [TEXTURE-LICENSES-117HD.txt](assets/rlhd/TEXTURE-LICENSES-117HD.txt), [provenance](docs/provenance.md).
+- **Not redistributed:** Jagex Fan Content derivative textures, permission-only art, 117HD-restricted textures, game client/cache/server content, in-game screenshots (gitignored `artifacts/`), private configs, backups and development test accounts.
+- **Outstanding licensing note:** imported assets remain under their own source licences; review Unsplash terms if redistribution/use policy changes. Original project code is MIT. No project-affiliated endorsement by Jagex, 117HD or RLHD is implied.

@@ -1,76 +1,138 @@
-# Handoff to DeepSeek — rs2b2t-HD
+# Handoff — rs2b2t-HD
 
-## Mission and current milestone
+## Mission and permanent invariants
 
-Start with the HD-2 foundation in this repository. The final goal is an original lightweight graphics add-on with quality comparable to 117HD, not a clone of its renderer or assets. This is an engineering starting point, not a production-ready plugin. The project owner wants small, reviewable increments, measurable improvements and clean handoffs.
+**NG = rs2b0t = rs2b2t.** They are names for the same client/codebase, not separate adapters or targets. This repository is the standalone renderer, offline sandbox, asset pack and integration tooling; the playable client remains the user's existing NG checkout. Upstream client reference: https://github.com/rs2b2t/rs2b0t. Reference HD project: https://github.com/117HD/RLHD (audited commit `7084736a64b3c768eb6e7a3de838623fce6366f6`).
 
-**NG = rs2b0t = rs2b2t.** These are the same client/codebase, not three different adapters. Source is https://github.com/rs2b2t/rs2b0t; project is https://github.com/36y/rs2b2t-HD. RLHD is a reference: https://github.com/117HD/RLHD. Preserve the client-host boundary. Headless BlackBox must not load graphics.
+Permanent architecture requirements — do not regress:
 
-## Progress since HD-2 (2026-12-30)
+1. **HD rendering exclusively enhances the 3D game world.** All original NG interfaces must remain visually identical and use the original classic pipeline: bank, inventory/equipment, shops, trading, right-click menus, chatbox, minimap, tabs, skills/prayers/spellbook, dialogues, tooltips, hitsplats/health bars, interface 3D models, fonts, borders, buttons and all plugin overlays. No HD lighting, shaders, post-processing, AO, colour grading or texture replacement on UI.
+2. **Preserve gameplay, plugins and automation compatibility.** Do not change networking, simulation, input semantics, login/account storage or BlackBox/headless behaviour without an explicit project decision.
+3. **Classic fallback must remain reliable.** Disable/error/context-loss paths return to the classic renderer; context restore re-uploads retained CPU snapshots.
+4. **Preserve multi-client efficiency.** One dedicated WebGL 2 world canvas and lightweight UI compositor per enabled client; no renderer-owned loops/timers.
+5. **Native resolution, no unnecessary blur.** Native backing resolution is the default; adaptive resolution is opt-in; AA defaults to off with optional FXAA.
+6. **Aim for 117HD quality or better**, using original renderer code/shaders and only legally redistributable imported assets.
+7. **Maintain asset licensing compliance.** Never commit Jagex/Fan Content/permission-only/project-restricted assets, game cache/server content, credentials, private configs, backups or machine-specific paths.
 
-- Browser validation passed: sandbox `npm run smoke` on Playwright headless Chromium/SwiftShader, plus manual Chrome captures including sun view and forced direct-render fallback. Details in `docs/validation.md`.
-- First visual pass landed: world-space sky/sun, procedural bump normals, improved water reflections, texel-snapped rotated-disk shadow PCF, and optional HDR bloom/ACES post-processing with direct fallback (`bloom` config field added to presets and sandbox).
-- **HD-3 thin adapter landed and validated against real local RuneScape scenes** (LostCityRS revision-289 engine/content, rs2b0t client `1e29d57`, headless Chrome/SwiftShader): terrain/walls/decor/scenery/dynamic entities extracted, client palette/texture atlas conversion, camera/projection parity, static/dynamic GPU resource retention, software fallback + picking retained, F8/button toggle, context-loss recovery, two simultaneous clients. See `docs/validation.md` and `docs/rs2b0t-integration.md`.
-- Renderer contract extended incrementally: optional `uvs`/`textureId`/`alphaTest`/`cullBack`, `Scene.textures`, and `setDynamic(meshes)` retained dynamic snapshot.
-- Visual follow-up landed: depth-based SSAO in the HDR composite (`ssao` config, high/ultra), texture-ID material classification (stone/wood/foliage/metal/water) and procedural water mapping for water floor textures, preserving original albedo. Cascaded shadow maps (2 layers high, 3 ultra) added via a depth texture array with per-cascade frustum fitting/culling.
-- **HD-4 visual fidelity pass landed** (`deb43b6` + water-refraction follow-up): original runtime-generated tileable HD detail textures (albedo/normal/roughness), splat-mapped terrain and water masks, smooth model normals, warm sun/fog/ambient environment profiles, world-space macro variation, improved sky/fog/water shading, screen-space water refraction + shoreline foam, anisotropic filtering/mipmaps, FXAA/composite grading and 2x supersampling in the client adapter. Fixed-camera comparison tool `scripts/rs2b0t-visual.mjs` established iterative screenshot comparisons (baseline vs pass captures in gitignored `artifacts/`).
-- Still pending: animated source texture refresh, per-face alpha, planar/full scene reflections, true MSAA/cascade blending, day/night and production-server validation; classic traversal/picking still runs in HD but software rasterisation is skipped. Real-GPU local profiling now exists; NG live profiling requires the user's live session.
+## Current development state (HD-1 through HD-13)
 
-- **RLHD asset-first and native-resolution pass landed**: audited RLHD commit `7084736` (see `docs/rlhd-audit.md`), added reproducible `scripts/import-rlhd-assets.py`, embedded 31 material layers / 62 payloads from 52 licensed source files into `src/material-assets.mjs`, lazy browser decoder `src/material-library.mjs`, theme material/water integration, static untextured model material inference, and native-resolution canvas + in-world UI overlay adapter (`bridge.mjs`, install hooks). Added tests; later passes supersede the listed gaps.
-- Still pending: animated source texture refresh, per-face alpha, planar/full scene reflections, true MSAA/cascade blending, day/night and production-server validation; classic traversal/picking still runs in HD but software rasterisation is skipped. Real-GPU local profiling now exists; NG live profiling requires the user's live session.
+All milestone work is committed on `main`. HD-13 is the current stable state and is reproducible from this repository through `scripts/install-rs2b0t.mjs` / `scripts/deploy-ng.mjs`.
 
-- **HD-6 environment, compatibility and memory pass**: imported all 225 RLHD environment profiles, 119 non-conditional coordinate/plane-mapped area boxes, 9 converted sky presets and 32 material layers (54 source files / 64 payloads); added `src/environment-library.mjs` (fixes Tutorial Island/Draynor swamp misclassification) and `src/compat.mjs` + `src/compat-assets.mjs`/`src/compat-manual.mjs` (normalized-name + geometry-fingerprint scoring, semantic material mapping, manual overrides; 409 semantic material names, 1,229 NPC override names, object override index in `assets/rlhd/compatibility.json`). Dynamic actors now get stronger crease smoothing plus conservative fabric/leather detail inference and verified NPC name overrides; Ultra shadow cap 2048/3 cuts memory. Remaining: sky/day controller, point lights, static object override verification, crisp UI, real-GPU benchmarks.
+| Milestone | Completed outcome |
+|---|---|
+| HD-1 / HD-2 | Source audit; standalone WebGL 2 renderer API v1 with contract validation, TS declarations, deterministic offline fixture, sandbox, shader/browser smoke checks. |
+| HD-3 | Thin rs2b0t adapter: terrain/walls/decor/scenery/dynamic extraction, palette/texture atlas, camera/projection parity, toggle, picking/fallback, context loss, two clients. |
+| HD-4 | Visual pipeline: world sky/sun, procedural detail textures, splat terrain/water, cascaded shadows, SSAO, FXAA, ACES/bloom, water refraction/foam, fixed-camera capture tool. |
+| HD-5 | First licensed RLHD material import, lazy material library, native-resolution canvas/UI overlay adapter. |
+| HD-6 | 225 environments / 119 mapped areas / 9 skies, compatibility scoring, 32 material layers / 54 sources / 64 payloads, memory cap. |
+| HD-7 | ~19.7k object override names via patched LocType hook, 1,229 NPC names, optional Phong model refinement, natural rock material, seasonal profile filtering. |
+| HD-8 | 1,203 coordinate lights, 1,915/2,126 object-keyed light templates, up to 8 local lights, object override breadth, asset/light tests. |
+| HD-9 | In-client HD panel (quality, scale, refinement, diagnostics), object light templates, bounded static refinement, lazy refraction targets, guarded NG deploy/rollback tooling. |
+| HD-10 | Default refinement off, 8-tap clean High shadows, deterministic SSAO/no dither, lighting/exposure rebalance, adaptive resolution (later default off), bloom 0.28. |
+| HD-11 | Native clarity: adaptive resolution opt-in/off by default, AA Off/FXAA (Off default), 16× anisotropy, crisper UI, tighter crease smoothing, texture-resolution audit. |
+| HD-12 | Classic raster bypass for world only; dynamic GPU transforms/caching; static chunk cache; renderer allocation cuts; GPU timer/CPU/GPU/classic diagnostics; real RTX 4070 profile. |
+| HD-13 | Critical interface fix: reset `Model`/`Pix3D` raster flags after world pass; sentinel-based UI capture retains black/alpha pixels; UI overlay restored to original 765×503 stage grid; inventory/bank/menu/interface-model validation. |
 
-- **HD-7 object overrides + character refinement**: runtime compact-index lookup for ~19.7k semantic RLHD object override names via the patched client `LocType` hook, NPC override lookup, Phong-tessellated dynamic character refinement (`modelRefinement` bridge setting; auto on High/Ultra, off on Medium/Low/Multi-client) preserving hard edges and flatNormals overrides, natural-rock layer (`rock_smooth`, 32 layers), and seasonal/conditional environment profiles excluded from automatic area lookup.
+### Architecture map
 
-- **HD-8 point lights and model-override breadth**: generated compact runtime object override index (19,724 semantic names) and wired `LocType` name resolution into static world rendering; 1,203 coordinate-based RLHD lights imported into a spatial grid and rendered as up to 8 flickering local lights (`setPointLights`), with 1,915 object-keyed lights retained as metadata for future object mapping; added conditional-environment filtering, dynamic Phong refinement, regression tests for asset-module hashes and point-light/material-library lifecycle. Local Varrock capture: 0 page errors, 32 layers, 184 MiB tracked at Ultra.
+- `src/index.mjs`, `src/contract.mjs`, `src/contract.d.mts`, `src/index.d.mts`: API v1, presets, validation, limits, exports.
+- `src/renderer.mjs`: WebGL 2 backend — static/dynamic resource sync, shadows, sky, opaque/transparent/water passes, HDR post (bloom/SSAO/FXAA/ACES), GPU memory stats, timer queries, context recovery, retained dynamic GPU cache.
+- `src/shaders.mjs`: original GLSL ES 3.00 scene/depth/sky/post shaders, including per-mesh GPU transform uniforms (`uMeshOffset`, `uMeshYaw`).
+- `src/detail-textures.mjs`, `src/material-assets.mjs`, `src/material-library.mjs`: procedural fallback + embedded 32-layer licensed RLHD material library (albedo/normal/roughness).
+- `src/environment-library.mjs`, `src/environment-assets.mjs`: 225 profiles, 119 mapped areas, 9 skies, climate fallback, lighting conversion.
+- `src/light-library.mjs`, `src/light-assets.mjs`: spatial coordinate light grid + object light templates.
+- `src/compat.mjs`, `src/compat-assets.mjs`, `src/compat-objects.mjs`, `src/compat-manual.mjs`: normalized-name/fingerprint/semantic compatibility and overrides.
+- `src/rs2b0t/camera.mjs`: client camera/projection to Y-up renderer camera.
+- `src/rs2b0t/textures.mjs`: client Pix8 texture atlas conversion.
+- `src/rs2b0t/collector.mjs`: static scene extraction (per 26×26 chunk cache/revisions, splat maps, lights, material inference) and dynamic extraction (local geometry cache, animation keys, per-mesh transforms, variant retention).
+- `src/rs2b0t/bridge.mjs`: adapter — native world canvas, UI overlay on 765×503 grid, sentinel UI extraction, settings panel, diagnostics, environment/lights, toggles, fallback.
+- `scripts/install-rs2b0t.mjs`: copies `src/` to `<ng>/src/hd/` and applies minimal idempotent hooks to `Client.ts`, `World.ts`, `Model.ts`, `Pix3D.ts`.
+- `scripts/deploy-ng.mjs`: guarded NG backup/install/build/rollback.
+- `scripts/import-rlhd-assets.py`: reproducible asset audit/import/generator for materials, compatibility, environments and lights.
+- `scripts/rs2b0t-visual.mjs`, `scripts/profile-scene.mjs`, `scripts/browser-smoke.mjs`, `sandbox/`, `test/`: validation, profiling, offline lab and 34 automated tests.
 
-- **HD-9 rendering batch**: in-client HD settings panel (HD toggle, quality, resolution scale, enhanced model geometry, diagnostics) with event isolation; object-keyed RLHD light templates (2,126 templates / 1,546 names) emitted from live named locs and merged with coordinate lights; bounded static model Phong refinement (+60k-face budget, max 100-face models); lazy refraction render targets; high-quality interface upscaling; seasonal environment filtering and static/scene correctness fixes. NG deployment is handled through explicit backup/rollback installer targeting the confirmed existing `rs2b0t-ng` client only.
+### Rendering / compositing invariants (critical)
 
-- **Existing NG client deployment**: confirmed target `C:\Users\TFH\Documents\rs2b2tdev\rs2b0t-ng` (package `rs2b0t`, target `proxy`); deployed HD-9 through `scripts/deploy-ng.mjs` with full source/out backup under `C:\Users\TFH\Documents\rs2b2tdev\rs2b0t-ng-hd-backups\`. NG modifications are limited to `src/hd/`, the two installer hooks in `Client.ts`/`World.ts`, and rebuilt `out/`. Rollback is one command; accounts/settings/plugins/automation untouched. No separate playable client or launcher was created.
-- **Local integration validation**: login, HD activation (32 layers), settings panel, F8 classic/HD toggle, click-to-walk movement, camera rotation, inventory/equipment tab switching and zero page errors verified against the local dev engine with the same HD build. Combat was not fully automated because the local dev server had no reachable target in the test scene; needs a manual NG/live check.
+- `World.renderAll()` sets `Model.hdSkipRaster` / `Pix3D.hdSkipRaster` from `World.hdSkipRaster`; **both reset immediately after the world pass in `Client.ts`**. `Model.objRender`/`ObjType.getSprite` and interface 3D models depend on the classic software raster path.
+- In HD mode the classic world pass skips Pix3D triangle fills, face projection/sorting and texture animation, but still computes visibility, ground/entity picking, tile flags and scene traversal. Do not remove traversal/picking without replacing all input/menu/picking paths and retaining fallback.
+- When classic world raster is skipped, `areaGame.data` is filled with `UI_SENTINEL = 0x01000000` before overlays. The UI extractor compares against this sentinel so every original interface pixel (including pure black) is retained; untouched sentinel pixels remain transparent and reveal the HD world only where original UI had no pixels.
+- The UI overlay canvas is a 765×503 backing store over the full stage with `image-rendering: pixelated`; extracted 512×334 UI pixels are placed at `(4,4)`, matching `areaGame.draw(4,4)`. Do not replace this with native-resolution resampling or HD filtering without re-validating pixel parity.
+- Context menus, bank panels, inventory icons, chatbox/minimap/side panels and interface 3D models were validated against classic output, including right-click menu interior pixel diff `0`.
 
-- **HD-10 performance/artifact/lighting fix**: default Phong model refinement disabled (kept as user option to avoid per-frame 4x dynamic geometry upload); High shadows use 8-tap clean PCF and adaptive internal resolution scales down to 0.62 when frame interval exceeds 24 ms and recovers toward 1.0 when fast; removed per-pixel shadow/SSAO jitter and final dither grain; SSAO radius/bias/range tightened and attenuated; FXAA threshold raised and span reduced; terrain micro-noise and model detail normal strength reduced; bloom lowered; exposure/ambient/sunlight rebalanced (temperate exposure 0.92, ambient .62, sun diffuse .88) and environment profiles clamped to prevent blue/overexposed casts. Local Varrock capture: 0 page errors, 193k tris, 183 MiB Ultra; visually darker/natural with clean silhouettes. Deployed to confirmed NG via guarded deploy script.
+### Performance state and measurements
 
-- **HD-11 native clarity pass**: adaptive internal resolution is now opt-in (default off), so internal buffer stays at exact native resolution ? DPR ? user scale; diagnostics always show internal resolution; anti-alias setting added (default `off` for crisp pixels, optional `fxaa`; MSAA scaffolding investigated but not exposed); UI overlay back to crisp nearest-neighbor scaling; anisotropy raised to hardware max up to 16x; dynamic edge smoothing tightened (.42/.66) to preserve silhouettes; terrain texture resampling audit confirms 44/54 sources native 256px, 8 native 128px, 2 native 512px (downscaled to 256 texture array); SSAO cleaned/high default off in presets, FXAA off by default. Fixed-native Ultra default; adaptive resolution checkbox in HD settings.
+Hardware: local NVIDIA RTX 4070 via ANGLE/D3D11; `EXT_disjoint_timer_query_webgl2` available; hardware acceleration confirmed. Local harness draw cadence is ~50–51 Hz (client loop cap), not a GPU limit.
 
-## Do first
+Measured at Varrock Ultra, 1280×800 viewport (~630×411 internal):
+- HD classic pass `~0.26–0.30 ms` vs `~2.66–2.77 ms` when the classic world is fully software-rendered (≈90% reduction).
+- Dynamic extraction `~0.15–1.4 ms` steady with `0–1` geometry builds on animation-frame changes; movement/yaw only updates transforms (0 remesh/upload).
+- GPU timer typically `~1–4 ms` (transient map/upload/compile spikes); CPU frame `~1.9–2.5 ms`; renderer submit `~0.2–0.4 ms`; UI extraction `~0.2–0.4 ms`.
+- ~63–97 main draws, ~128–155 shadow draws, 125k–202k triangles; 32 asset layers; tracked GPU ~118 MiB at Varrock Ultra.
+- Full map reset/teleport one-time static rebuild currently `~220–290 ms` (chunk conversion) + `~12–18 ms` splat maps; unchanged chunks are cached on incremental updates.
+- `npm run profile` reports the full diagnostics set without screenshots.
 
-1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.
-2. Launch the offline lab with `npm start` and open http://127.0.0.1:4173 in a WebGL 2 browser. Run `npm run smoke` after installing optional Playwright/Chromium if available. Inspect the original landscape for proper orientation, shadow acne, bias, material shimmer, water sorting and fog. Record a screenshot and basic metrics privately for comparison.
-3. For client work, run `node scripts/install-rs2b0t.mjs /path/to/rs2b0t`, build `bun run build:bot` against the local engine, and repeat the real-scene/context-loss/toggle checks. Use `npm run visual` (Playwright + local engine) for fixed-camera comparison captures. Read `docs/validation.md`, `docs/architecture.md`, `src/contract.d.mts` and `docs/rs2b0t-integration.md` before modifying client code.
-4. If browser validation fails, fix the renderer foundation before further client work. Do not assert that the visual target is achieved just because shaders compile.
+### Interface fidelity validation record
 
-## Prioritized milestones
+Equal-state local-engine validation (HD vs classic):
+- Inventory populated with `give coins 1000`, `give logs 5`, `give shrimp 20`, `give bones 3`, `give feathers 50`, opened via `openmain inventory`: item icons, quantities and layout present and matching.
+- Bank (`openmain bank_main`, interface 5292): opaque panel/header/buttons identical to classic; item-icon generation shares the repaired `ObjType.getSprite` pipeline verified by inventory icons. Local empty bank has no stored items; populated live bank remains a manual check.
+- Right-click context menu: black title header and opaque brown body restored; interior pixel diff `0` vs classic.
+- Character-design interface (`mainModalId=3559`): 3D player model renders correctly.
+- Chatbox, minimap and side panels stay on the untouched classic canvas; all bot/plugin overlays remain on the classic/UI layer.
+- Local click-to-walk still dispatches through classic picking; movement remained functional with raster skip enabled.
 
-| Milestone | Outcome | Gate |
-|---|---|---|
-| HD-1 | Read-only architecture investigation | Completed source audit; no runtime evidence |
-| HD-2 | Original renderer vertical slice (this repository) | Offline tests, actual shader/browser validation where possible, deterministic scene, lifecycle and no external dependencies |
-| HD-3 | Thin adapter for the single client | Local capture/replay, projection and terrain/static model parity, UI/input/picking and classic fallback |
-| HD-4 | Visual parity foundations | Original normals, lighting, environment profiles, model color/texture mapping and animation; compare authorized captures |
-| HD-5 | Advanced materials/lighting | Terrain blending, asset-provenance-aware texture support, improved water, indoor lights, better shadow filtering/cascades, optional AO and color grading |
-| HD-6 | Performance and release | Incremental updates, instancing, LOD, measured multi-client budgets, loader/package, compatibility and recovery checks |
+### Verification commands
 
-## Critical non-goals for the next PR
+```sh
+npm test                 # 34/34 passing
+npm run check            # JS syntax checks
+npm run profile          # hardware diagnostics (local engine + Playwright)
+npm run visual           # fixed-camera captures (local engine + Playwright)
+npm run smoke            # optional offline sandbox smoke
+python scripts/validate-shaders.py   # optional Mesa/EGL shader check
+```
 
-No game login, network or automation code changes; no headless overhead; no port of RuneLite; no copying game/RLHD assets, scenes or shaders; no heavyweight engine; no fake performance numbers. Do not assume support for game cache texture materials, bone animation, priority-sorted transparent faces or interface composition just because the fixture renders.
+## Local development setup
 
-## Decisions to preserve or revisit explicitly
+1. Offline renderer work needs only Node 20+:
+   ```sh
+   npm start                 # http://127.0.0.1:4173
+   npm test
+   npm run check
+   ```
+2. Integration work requires a disposable rs2b0t/NG checkout and the normal client build tooling (Bun). Apply the adapter:
+   ```sh
+   node scripts/install-rs2b0t.mjs /path/to/rs2b0t
+   cd /path/to/rs2b0t
+   TARGET=local bun run build:bot
+   ```
+3. Local engine/client validation: serve the rebuilt bot client from the local revision-289 engine/content setup (`http://127.0.0.1:8890` by default), install optional Playwright/Chromium, then run `npm run profile` / `npm run visual`. Use a fresh local test account; never commit credentials or local paths. Use correct teleport format `tele <level>,<mapX>,<mapZ>,<localX>,<localZ>`.
+4. NG deployment (existing client only):
+   ```sh
+   node scripts/deploy-ng.mjs /path/to/rs2b0t-ng
+   node scripts/deploy-ng.mjs /path/to/rs2b0t-ng --rollback /path/to/rs2b0t-ng-hd-backups/<timestamp>
+   ```
+   The deploy tool creates sibling timestamped backups and rebuilds with the NG checkout's existing target (`proxy` for NG). It refuses the renderer repo itself and validates the package name `rs2b0t`.
 
-- Native ESM JavaScript with TypeScript declarations was chosen to make this initial sandbox run directly without a build step. The contract can remain stable if a TypeScript compilation pipeline is added later.
-- Renderer API v1 uses immutable typed arrays, stable IDs and revisions, Y-up world-space triangles and linear RGB. Scene snapshots are complete, not delta streams. Incremental commands and transforms should be designed against real client captures, not guessed.
-- One WebGL 2 canvas per enabled visual client; no background loop in renderer; host controls redraw and classic fallback.
-- Initial mesh and shadow budget limits are safeguards, not target-device performance guarantees. Measure first, tune afterward.
-- Single directional shadow map, procedural triplanar-style variation and approximate water are deliberate alpha tradeoffs; no PBR/texture loader or true reflection/refraction yet.
-- Rendering and UI are distinct from simulation. Pick the adapter/compositor based on evidence from upstream source and local authorized tests.
+## Known issues and recommended next priorities
 
-## Suggested prompt for the next coding agent
+1. **Automated interface pixel regression suite.** Add a deterministic local-engine comparison for inventory/bank/equipment/shop/trade/menus/dialogue/plugin overlays so the HD-13 contract cannot regress silently.
+2. **Full-map static rebuild hitch.** Make `resetMap`/map-region transitions incremental (chunk content signatures or persistent cache across map loads) to remove the ~0.2–0.3 s load hitch.
+3. **Live NG hardware/multi-client profiling.** Gather real production NG frame times, GPU timers, heap/GC and multi-instance budgets; current measurements are local RTX 4070 only.
+4. **Animated textures and per-face alpha.** Refresh animated source texture frames into the HD atlas; replicate `faceAlpha`/priority transparent faces where visible.
+5. **Water/lighting depth.** Planar/full-scene reflections, cascade blending, optional safe MSAA, day/night and verified object-light placement; keep defaults crisp and fast.
+6. **Remaining material/heuristic gaps.** Grey wood flooring classification, 512² source downsampling to 256² arrays, heuristic 128² splat categories, interface transparent blends over world where exact alpha cannot be recovered.
+7. **Automation/plugin parity checks.** Combat/item use/plugin overlay regression coverage in HD and classic modes, and populated bank/trade/shop integration validation.
+8. **Packaging/polish.** Optional plugin loader/negotiation from `manifest.json` (currently descriptive), refined docs/benchmarks, and broader browser/platform checks.
 
-> Continue the rs2b2t-HD standalone renderer from the existing HD-2 foundation. Read HANDOFF.md and docs/validation.md first. Run the existing tests and confirm actual browser rendering; fix concrete regressions only. Then design and implement a small HD-3 adapter for rs2b0t (NG/rs2b2t is the same client). Start from a local authorized scene capture and verify camera, terrain, static-model and picking parity without modifying networking or automation. Keep the classic rendering path and require a user-controlled enable/disable. Use original shaders, do not copy 117HD or game assets. Measure performance with real benchmarks and maintain one adapter. Report exact tests run and distinguish offline from live-client validation.
+## Safety, provenance and publication notes
 
+- Repository excludes `node_modules/`, `artifacts/` (temporary/in-game captures, large validation images), `*.pem`, keys, `.env*`, logs, IDE files, `out/` and `*-hd-backups/` via `.gitignore`. Never commit NG backups or local engine/client checkouts.
+- No account credentials, tokens, private server configs, personal NG settings or proprietary game cache/server files are included. Test scripts default to a dummy local password (`test`) and can override via `RS2B0T_TEST_PASS`.
+- Asset licence audit: 54 selected RLHD source files → 32 layers / 64 payloads; 25 CC0-1.0, 25 BSD-2-Clause, 4 Unsplash (Romain Dancre; attribution retained); 8 generated normals + 2 project placeholders. Excluded Jagex Fan Content derivatives, permission-only infernal cape, project-restricted `HD_WOOD_PLANK_1`, utility/seasonal/non-material images. Notices live in `assets/rlhd/`; policy in `docs/provenance.md`.
+- Original project code is MIT (`LICENSE`); imported assets remain under their source licenses. Unsplash redistribution/resale terms and any third-party trademark/fan-content concerns should be reviewed by the maintainer before commercial distribution.
+- Git history audit: no credentials/tokens/private keys/server configs found. Earlier handoff revisions contain a personal developer absolute path in deployment notes; current docs use portable placeholders, and history was intentionally not rewritten to preserve development history. Do not reintroduce machine-specific paths.
 
-- **HD-12 performance pass**: hardware diagnostics confirm ANGLE/D3D11 NVIDIA RTX 4070 with `EXT_disjoint_timer_query_webgl2`; added CPU frame, renderer submit, GPU query, classic-pass, dynamic/static/UI, heap, draw-call and GPU name diagnostics. HD mode now skips classic software rasterisation (Pix3D fills and Model face raster/depth sorting) while keeping visibility traversal, ground/model picking, UI overlays, bot/plugin overlays and instant classic fallback; `World.renderAll` retains ground/model picking. Dynamic entities use cached local geometry + per-mesh GPU transform (translation/yaw) and animation-cycle-insensitive keys, so movement/yaw changes cause no remesh or upload; renderer retains recently-used dynamic GPU resources. Static scene uses compilation-free per-chunk revision cache (incremental touched-chunk rebuilds, loc/atlas invalidation) and reduced per-face allocations in model conversion. Renderer removes per-frame typed-array allocations in render/cascades and reuses cascade scratch buffers. Local RTX 4070 measurements (Varrock Ultra, 1280x800 viewport): HD classic pass 0.26 ms vs 2.77 ms classic rendering; dynamic extraction ~0.15-0.5 ms steady with 0-1 geometry builds; CPU frame ~1.9 ms, GPU timer ~1-4 ms typical (spikes during map load), draw calls ~66 main / ~130 shadow. Native 1080p viewport profile showed GPU ~1-2 ms typical at 1059x691 internal. NG logic/draw cadence in this harness sits at ~50-51 Hz, so FPS is capped by the client loop rather than GPU frame cost. Deployed through guarded NG installer with rollback.
+## Guidance for the next AI coding agent
 
-
-- **HD-13 critical interface fidelity fix**: HD now strictly enhances only the 3D world; all interfaces stay on the original NG classic pipeline/output grid. Root causes fixed: (1) `Model.hdSkipRaster` remained true after `world.renderAll`, breaking `ObjType.getSprite`/interface 3D model software rendering so inventory/bank icons and model previews disappeared; it resets with `Pix3D.hdSkipRaster` immediately after the world pass. (2) With classic raster skipped, `areaGame` was zero-black, so black interface pixels (menu title bars, borders, shadows) matched the background and were dropped as unchanged; HD now fills skipped-world `areaGame` with a non-colour sentinel (`0x01000000`) before overlays, so every UI pixel (including pure black and alpha-blended classic output) is captured. (3) The UI overlay canvas is restored to the original 765x503 stage backing/grid, positioned at (0,0) full stage with pixelated scaling; extracted areaGame pixels are placed at (4,4), matching the classic `areaGame.draw(4,4)` layout and scaling exactly. UI overlay is still transparent where no interface drew, revealing HD world only where original UI was transparent. Local validation: inventory with coins/logs/shrimp/bones/feathers icons identical to classic, bank interface identical, right-click context menu interior pixel diff 0, character-design 3D player model renders correctly; performance preserved (classic-pass ~0.29 ms HD vs ~2.66 ms classic, CPU frame ~1.9 ms). Deployed via guarded NG installer with rollback.
+Read this file, `README.md`, `docs/architecture.md`, `docs/rs2b0t-integration.md` and `docs/validation.md` first. Run `npm test` and `npm run check`. Do not change simulation/networking/input semantics. Keep the classic interface pipeline and HD-only-world rule absolute; verify both classic and HD modes. Prefer measured, targeted changes over cosmetic churn. Never commit game assets, secrets, backups, screenshots containing game content or machine-specific paths. When changing client integration, update `scripts/install-rs2b0t.mjs` idempotently and re-run `deploy-ng.mjs` backup/rollback validation.
