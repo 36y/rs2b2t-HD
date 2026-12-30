@@ -5,7 +5,7 @@ import { HdRenderer, API_VERSION, QUALITY_PRESETS } from '../index.mjs';
 import { clientCamera, VIEWPORT_WIDTH, VIEWPORT_HEIGHT } from './camera.mjs';
 import { buildTextureAtlas } from './textures.mjs';
 import {
-  buildStaticScene, buildDynamicMeshes, createDynamicCache,
+  buildStaticScene, buildDynamicMeshes, createDynamicCache, createStaticCache,
 } from './collector.mjs';
 import { loadMaterialLibrary } from '../material-library.mjs';
 import { resolveEnvironment, buildEnvironmentConfig } from '../environment-library.mjs';
@@ -200,6 +200,12 @@ function createAdapter(client) {
     lastRevision: -1,
     lastLevel: -1,
     dynamicCache: createDynamicCache(),
+    staticCache: createStaticCache(),
+    buildRevision: 0,
+    lastDynamic: null,
+    classicStart: 0,
+    frameStart: 0,
+    rasterSkipped: false,
     settings,
     library: null,
     assetStatus: 'loading',
@@ -218,7 +224,8 @@ function createAdapter(client) {
       frame: 0, lastError: null, environment: 'temperate', environmentArea: null, pointLights: 0,
       quality: settings.quality, resolutionScale: settings.resolutionScale,
       width: 0, height: 0, pixelRatio: 1, assetStatus: 'loading', assetLayers: 0,
-      uiMs: 0,
+      uiMs: 0, classicMs: 0, rasterSkipped: false, gpuMs: 0, gpuName: '',
+      hardwareAccelerated: false, gpuTimer: false, heapMB: 0, dynamicBuilt: 0, dynamicCacheEntries: 0, cpuFrameMs: 0,
     },
     ui: null,
     lastUiUpdate: 0,
@@ -308,6 +315,8 @@ function createAdapter(client) {
     state.stats.gpuBytes = 0; state.stats.meshCount = 0; state.stats.drawCalls = 0;
     state.stats.shadowDrawCalls = 0; state.stats.visibleMeshes = 0; state.stats.triangles = 0;
     state.stats.width = 0; state.stats.height = 0;
+    state.lastDynamic = null;
+    state.rasterSkipped = false;
   }
   function setCanvasVisibility(show) {
     state.visible = show;
@@ -327,8 +336,9 @@ function createAdapter(client) {
       state.ui.textContent = 'HD: on (F8)';
       state.ui.title = `${s.quality} | ${s.width}x${s.height} native | ${s.assetStatus === 'ready' ? `${s.assetLayers} materials` : s.assetStatus} | ` +
         `${s.drawCalls} draws | ${Math.round(s.triangles)} tris | ` +
-        `${s.cpuMs.toFixed(1)} ms CPU / ${s.frameMs.toFixed(1)} ms frame | ` +
-        `${(s.gpuBytes / 1048576).toFixed(1)} MiB tracked`;
+        `${s.cpuMs.toFixed(1)} ms CPU / ${s.gpuMs.toFixed(1)} ms GPU / ${s.frameMs.toFixed(1)} ms frame | ` +
+        `classic ${s.classicMs.toFixed(1)} ms | ` +
+        `${s.gpuName} [${s.hardwareAccelerated ? 'HW' : 'SW'}]`;
     } else {
       state.ui.dataset.state = 'off';
       state.ui.textContent = 'HD: off (F8)';
@@ -413,7 +423,12 @@ function createAdapter(client) {
     f.showStats.checked = !!state.showDiagnostics;
     const resLine = `${s.width}x${s.height} internal @ ${Number(s.pixelRatio ?? 1).toFixed(2)}x`;
     f.stats.textContent = state.showDiagnostics
-      ? `${resLine} | ${s.quality}\n${s.environment}${s.environmentArea ? ' / ' + s.environmentArea : ''} | lights ${s.pointLights ?? 0}\n${s.drawCalls} draws | ${Math.round(s.triangles)} tris | ${s.fps ?? 0} fps\n${(s.gpuBytes / 1048576).toFixed(1)} MiB tracked | ${s.assetLayers} layers`
+      ? `${resLine} | ${s.quality}\n${s.environment}${s.environmentArea ? ' / ' + s.environmentArea : ''} | lights ${s.pointLights ?? 0}\n`
+        + `FPS ${s.fps ?? 0} | CPU frame ${Number(s.cpuFrameMs ?? 0).toFixed(2)} ms | submit ${Number(s.frameMs ?? 0).toFixed(2)} ms | GPU ${Number(s.gpuMs ?? 0).toFixed(2)} ms\n`
+        + `draws ${s.drawCalls} (shadow ${s.shadowDrawCalls}) | ${Math.round(s.triangles)} tris | classic ${Number(s.classicMs ?? 0).toFixed(2)} ms${s.rasterSkipped ? ' (raster skipped)' : ''}\n`
+        + `dyn ${Number(s.dynamicMs ?? 0).toFixed(2)} ms (${s.dynamicBuilt ?? 0} built, ${s.dynamicCacheEntries ?? 0} cached) / static ${Number(s.staticMs ?? 0).toFixed(2)} ms / ui ${Number(s.uiMs ?? 0).toFixed(2)} ms\n`
+        + `heap ${Number(s.heapMB ?? 0).toFixed(1)} MiB | ${(s.gpuBytes / 1048576).toFixed(1)} MiB GPU | ${s.assetLayers} layers\n`
+        + `GPU: ${s.gpuName || 'unknown'} [${s.hardwareAccelerated ? 'hardware' : 'software'}; timer ${s.gpuTimer ? 'on' : 'off'}]`
       : (state.enabled ? `HD active | ${resLine}` : 'Classic renderer active.');
   }
   function ensureCanvases() {
@@ -515,6 +530,7 @@ function createAdapter(client) {
   }
   function configure(options = {}) {
     if (typeof options !== 'object' || !options) throw new TypeError('configure expects an object');
+    const prevRefine = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
     const { quality, resolutionScale, modelRefinement, adaptiveResolution, antiAlias, ...overrides } = options;
     if (modelRefinement !== undefined && modelRefinement !== null && typeof modelRefinement !== 'boolean') {
       throw new TypeError('modelRefinement must be a boolean or null');
@@ -545,7 +561,8 @@ function createAdapter(client) {
     persistSettings();
     applyRendererConfig();
     state.sizeDirty = true;
-    state.staticDirty = true;
+    const nextRefine = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
+    if (nextRefine !== prevRefine) state.staticDirty = true;
     if (state.renderer && state.renderer.status === 'ready') syncCanvasSize();
     state.stats.quality = state.settings.quality;
     state.stats.resolutionScale = state.settings.resolutionScale;
@@ -580,10 +597,24 @@ function createAdapter(client) {
     return name;
   }
 
+  function beforeWorldRender(world) {
+    state.classicStart = performance.now();
+    state.frameStart = state.classicStart;
+    const skip = !!(state.enabled && !state.failed && state.renderer?.status === 'ready' && !state.paused && state.visible);
+    state.rasterSkipped = skip;
+    if (world?.constructor) world.constructor.hdSkipRaster = skip;
+  }
+
   function afterWorldRender(world, areaGame, maxLevel, pix3d, locTypeClass) {
+    if (state.classicStart) {
+      state.stats.classicMs = performance.now() - state.classicStart;
+      state.classicStart = 0;
+    }
+    state.stats.rasterSkipped = state.rasterSkipped;
     if (locTypeClass && state.locTypeClass !== locTypeClass) {
       state.locTypeClass = locTypeClass;
       state.locNameCache = new Map();
+      state.staticCache = createStaticCache();
       state.staticDirty = true;
     }
     mountUi();
@@ -626,13 +657,18 @@ function createAdapter(client) {
       const revision = world.revision ?? 0;
       if (state.staticDirty || state.lastWorld !== world || state.lastRevision !== revision || state.lastLevel !== maxLevel) {
         const t0 = performance.now();
+        const meshRevision = ++state.buildRevision;
         const refineStatic = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
-        const scene = buildStaticScene(world, pix3d, maxLevel, revision, state.atlas, { locName: state.locTypeClass ? resolveLocName : null, refineStatic });
+        const scene = buildStaticScene(world, pix3d, maxLevel, meshRevision, state.atlas, {
+          locName: state.locTypeClass ? resolveLocName : null, refineStatic, cache: state.staticCache,
+        });
         state.objectLights = scene.lights ?? [];
         state.stats.objectLights = state.objectLights.length;
         state.lightKey = '';
         state.renderer.setScene(scene);
         state.stats.staticMs = performance.now() - t0;
+      state.stats.staticChunkMs = scene.profile?.chunkMs ?? 0;
+      state.stats.staticSplatMs = scene.profile?.splatMs ?? 0;
         state.stats.staticMeshes = scene.meshes.length;
         state.lastWorld = world;
         state.lastRevision = revision;
@@ -642,9 +678,15 @@ function createAdapter(client) {
       const t1 = performance.now();
       const refineModels = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
       if (state.stats.modelRefinement !== refineModels) state.stats.modelRefinement = refineModels;
+      const buildsBefore = state.dynamicCache.rebuilds;
       const dynamic = buildDynamicMeshes(world, pix3d, state.atlas, state.dynamicCache, { refineGeometry: refineModels });
-      state.renderer.setDynamic(dynamic);
+      if (dynamic !== state.lastDynamic) {
+        state.renderer.setDynamic(dynamic);
+        state.lastDynamic = dynamic;
+      }
       state.stats.dynamicMs = performance.now() - t1;
+      state.stats.dynamicBuilt = state.dynamicCache.rebuilds - buildsBefore;
+      state.stats.dynamicCacheEntries = state.dynamicCache.entries.size;
       // Keep a clean classic frame so UI overlays drawn into areaGame can be isolated.
       if (areaGame.data.length === state.uiBase?.length) state.uiBase.set(areaGame.data);
       if (state.sizeDirty) syncCanvasSize();
@@ -669,6 +711,8 @@ function createAdapter(client) {
       st.drawCalls = stats.drawCalls; st.shadowDrawCalls = stats.shadowDrawCalls;
       st.triangles = stats.triangles; st.visibleMeshes = stats.visibleMeshes;
       st.cpuMs = stats.cpuMs; st.gpuBytes = stats.gpuBytes; st.meshCount = stats.meshCount;
+      st.gpuMs = stats.gpuMs ?? 0; st.gpuName = stats.gpuName ?? '';
+      st.hardwareAccelerated = !!stats.hardwareAccelerated; st.gpuTimer = !!stats.timerQuery;
       st.frameMs = performance.now() - frameStart;
       st.dynamicMeshes = dynamic.length;
       st.width = stats.width; st.height = stats.height;
@@ -697,7 +741,9 @@ function createAdapter(client) {
       st.lastFrameAt = frameStart;
       if (now - state.lastUiUpdate > 500) {
         state.lastUiUpdate = now;
+        try { if (performance.memory) st.heapMB = performance.memory.usedJSHeapSize / 1048576; } catch {}
         setStatusText();
+        if (state.panel?.classList.contains('open')) syncPanel();
       }
     } catch (error) {
       if (state.renderer?.gl?.isContextLost()) {
@@ -750,6 +796,10 @@ function createAdapter(client) {
   }
 
   function afterClientFrame(ingame, sceneState) {
+    if (state.frameStart) {
+      state.stats.cpuFrameMs = performance.now() - state.frameStart;
+      state.frameStart = 0;
+    }
     if (!state.enabled || state.failed) return;
     const active = !!ingame && sceneState === 2 && state.renderer?.status === 'ready';
     if (state.worldCanvas) {
@@ -775,7 +825,7 @@ function createAdapter(client) {
     setResolutionScale(scale) { return configure({ resolutionScale: scale }); },
     setPaused(paused) { state.paused = !!paused; state.stats.paused = state.paused; return state.paused; },
     whenAssetsReady() { return state.assetStatus === 'ready' ? Promise.resolve(state.assetLayers) : loadMaterialLibrary().then((l) => l.layers); },
-    afterWorldRender, afterGameOverlays, afterClientFrame,
+    beforeWorldRender, afterWorldRender, afterGameOverlays, afterClientFrame,
   };
   state.ui = null;
   if (typeof window !== 'undefined') {

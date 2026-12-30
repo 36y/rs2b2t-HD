@@ -63,3 +63,13 @@ Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires
 - Anti-alias default off; FXAA optional; UI pixel-nearest crisp; anisotropic filtering up to 16x; SSAO/FXAA no longer smear default High.
 - Local Varrock capture: 0 page errors, 193.8k tris, 182.8 MiB Ultra, 1920x1253 internal reported by diagnostics.
 - Source texture resolution audit: 44 sources 256x256, 8 sources 128x128, 2 sources 512x512; texture array target remains 256 (documented tradeoff for uniform GPU array memory/performance).
+
+
+## HD-12 performance pass (2026-12-30)
+- Hardware confirmed: `ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)`, hardware acceleration true, `EXT_disjoint_timer_query_webgl2` available.
+- Classic raster isolation: HD mode skips Pix3D triangle fills, ground/Model raster and face depth sorting; traversal, AABB/face entity picking, ground picking, UI/overlay isolation and bot nav-path paint remain. Measured Varrock Ultra: classic pass **2.77 ms** when rendered classically vs **0.26 ms** in HD mode (raster skipped).
+- Dynamic geometry: animation-cycle fields removed from cache key, movement/yaw moved to per-mesh GPU transform. Varrock steady state: dynamic extraction **~0.15-0.5 ms**, 0 builds on motion/cycle changes (0-1 builds on animation-frame changes), GPU resource variants retained and reused.
+- Static geometry: per-chunk 26x26 revision cache, incremental touched-chunk rebuild, loc/atlas/refinement invalidation; model conversion removes per-face array allocations. Full map rebuild remains a one-time load hitch (~220 ms static conversion + ~12 ms splat on this machine); unchanged chunks are reused on incremental updates.
+- Renderer: removed per-frame uniform array/cascade allocations; GPU timer query polling; retained dynamic resource cleanup; added GPU name/hardware/diagnostics fields.
+- Local RTX 4070 frame profile at Varrock Ultra: CPU frame ~1.9 ms, renderer submit ~0.2-0.5 ms, GPU timer typical ~1-4 ms (occasional map/upload/compile spikes), ~66 main draws / ~130 shadow draws, 32 asset layers, 0 page errors. The local NG harness draws at ~50-51 Hz because of its client loop cadence; frame cost has headroom under 16.6 ms.
+- Validation checks: `npm test` **35/35** passed, `npm run check` passed, local click-to-walk moved player `(6976,6464)->(6976,6592)` with HD enabled/raster skipped, one targeted Varrock composition capture reviewed showing correctly transformed player/NPCs and preserved UI overlays.

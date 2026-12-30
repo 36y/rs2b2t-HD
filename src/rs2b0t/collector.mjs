@@ -45,38 +45,10 @@ function paletteColor(pix3d, hsl) {
   return [linearLut[(rgb >> 16) & 255], linearLut[(rgb >> 8) & 255], linearLut[rgb & 255]];
 }
 export function inferStaticMaterial(col) {
-  if (!col) return 'plain';
-  const srgb = col.map((v) => {
-    const x = clamp01(v);
-    return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
-  });
-  const [r, g, b] = srgb;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const sat = (max - min) / (max + 1e-5);
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (sat > 0.2 && g > r * 1.08 && g > b * 1.15) return 'foliage';
-  if (sat > 0.22 && r > g * 1.12 && g > b * 1.08 && r > 0.2) return 'wood';
-  if (sat < 0.14) return lum >= 0.78 ? 'plaster' : 'rock';
-  return 'plain';
+  return col ? inferStaticMaterialRGB(col[0], col[1], col[2]) : 'plain';
 }
 export function inferDynamicMaterial(col) {
-  if (!col) return 'plain';
-  const srgb = col.map((v) => {
-    const x = clamp01(v);
-    return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
-  });
-  const [r, g, b] = srgb;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  const sat = (max - min) / (max + 1e-5);
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  if (lum < 0.34 && sat > 0.24 && r > g * 1.06 && g > b * 1.08 && r < g * 2.6) return 'leather';
-  if (sat > 0.28) {
-    if (r > g * 1.9 && r > b * 1.9) return 'fabric';
-    if (b > r * 1.15 && b >= g * 0.95) return 'fabric';
-    if (g > r * 1.12 && g > b * 1.2) return 'fabric';
-    if (r > b * 1.4 && b > g * 1.1 && r > g * 1.05) return 'fabric';
-  }
-  return 'plain';
+  return col ? inferDynamicMaterialRGB(col[0], col[1], col[2]) : 'plain';
 }
 function shadeColor(value) {
   const i = Math.max(0, Math.min(127, value | 0));
@@ -190,6 +162,35 @@ function projectUv(basis, x, y, z) {
   ];
 }
 
+function srgbChannel(v) {
+  const x = clamp01(v);
+  return x <= 0.0031308 ? x * 12.92 : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+}
+export function inferStaticMaterialRGB(r, g, b) {
+  const sr = srgbChannel(r), sg = srgbChannel(g), sb = srgbChannel(b);
+  const max = Math.max(sr, sg, sb), min = Math.min(sr, sg, sb);
+  const sat = (max - min) / (max + 1e-5);
+  const lum = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
+  if (sat > 0.2 && sg > sr * 1.08 && sg > sb * 1.15) return 'foliage';
+  if (sat > 0.22 && sr > sg * 1.12 && sg > sb * 1.08 && sr > 0.2) return 'wood';
+  if (sat < 0.14) return lum >= 0.78 ? 'plaster' : 'rock';
+  return 'plain';
+}
+export function inferDynamicMaterialRGB(r, g, b) {
+  const sr = srgbChannel(r), sg = srgbChannel(g), sb = srgbChannel(b);
+  const max = Math.max(sr, sg, sb), min = Math.min(sr, sg, sb);
+  const sat = (max - min) / (max + 1e-5);
+  const lum = 0.2126 * sr + 0.7152 * sg + 0.0722 * sb;
+  if (lum < 0.34 && sat > 0.24 && sr > sg * 1.06 && sg > sb * 1.08 && sr < sg * 2.6) return 'leather';
+  if (sat > 0.28) {
+    if (sr > sg * 1.9 && sr > sb * 1.9) return 'fabric';
+    if (sb > sr * 1.15 && sb >= sg * 0.95) return 'fabric';
+    if (sg > sr * 1.12 && sg > sb * 1.2) return 'fabric';
+    if (sr > sb * 1.4 && sb > sg * 1.1 && sr > sg * 1.05) return 'fabric';
+  }
+  return 'plain';
+}
+
 function addModelSource(store, source, place, chunk, ctx, allowInferred = true, options = null) {
   if (!source) return;
   let model;
@@ -226,19 +227,35 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
   const faceValid = new Uint8Array(faces);
   const accum = new Float32Array(n * 3);
   const counts = new Float32Array(n);
+  const pointX = m.pointX, pointY = m.pointY, pointZ = m.pointZ;
+  const fva = m.faceVertexA, fvb = m.faceVertexB, fvc = m.faceVertexC;
   for (let f = 0; f < faces; f++) {
     const rt = m.faceRenderType ? m.faceRenderType[f] : 0;
     if (rt === -1) continue;
-    const ia = m.faceVertexA[f], ib = m.faceVertexB[f], ic = m.faceVertexC[f];
+    const ia = fva[f], ib = fvb[f], ic = fvc[f];
     if (ia < 0 || ib < 0 || ic < 0 || ia >= n || ib >= n || ic >= n) continue;
-    const normal = modelNormal(m, ia, ib, ic, sinYaw, cosYaw, yaw);
-    if (!normal) continue;
-    faceValid[f] = 1;
-    faceNormals[f*3] = normal[0]; faceNormals[f*3+1] = normal[1]; faceNormals[f*3+2] = normal[2];
-    for (const v of [ia, ib, ic]) {
-      accum[v*3] += normal[0]; accum[v*3+1] += normal[1]; accum[v*3+2] += normal[2];
-      counts[v]++;
+    const ax = pointX[ia], ay = pointY[ia], az = pointZ[ia];
+    const ux = pointX[ib] - ax, uy = pointY[ib] - ay, uz = pointZ[ib] - az;
+    const vx = pointX[ic] - ax, vy = pointY[ic] - ay, vz = pointZ[ic] - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    if (yaw) {
+      const rx = nx * cosYaw + nz * sinYaw;
+      const rz = nz * cosYaw - nx * sinYaw;
+      nx = rx; nz = rz;
     }
+    const rx = nx, ry = -ny, rz = -nz;
+    const len = Math.hypot(rx, ry, rz);
+    if (len < 1e-8) continue;
+    const nnx = rx / len, nny = ry / len, nnz = rz / len;
+    faceValid[f] = 1;
+    faceNormals[f*3] = nnx; faceNormals[f*3+1] = nny; faceNormals[f*3+2] = nnz;
+    const oa = ia * 3, ob = ib * 3, oc = ic * 3;
+    accum[oa] += nnx; accum[oa+1] += nny; accum[oa+2] += nnz;
+    accum[ob] += nnx; accum[ob+1] += nny; accum[ob+2] += nnz;
+    accum[oc] += nnx; accum[oc+1] += nny; accum[oc+2] += nnz;
+    counts[ia]++; counts[ib]++; counts[ic]++;
   }
   for (let v = 0; v < n; v++) {
     if (!counts[v]) continue;
@@ -253,23 +270,33 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
     else ctx.refineBudget -= cost;
   }
   const smoothLo = options?.smoothLo ?? 0.58, smoothHi = options?.smoothHi ?? 0.8;
-  const cornerNormal = (vertex, f) => {
-    const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
-    if (flatNormals || !counts[vertex]) return [fnx, fny, fnz];
+  const na = new Float32Array(3), nb = new Float32Array(3), nc = new Float32Array(3);
+  const cornerNormal = (vertex, fnx, fny, fnz, out) => {
+    if (flatNormals || !counts[vertex]) { out[0] = fnx; out[1] = fny; out[2] = fnz; return; }
     const ax = accum[vertex*3], ay = accum[vertex*3+1], az = accum[vertex*3+2];
     const d = fnx*ax + fny*ay + fnz*az;
     const t = d <= smoothLo ? 0 : d >= smoothHi ? 1 : (d - smoothLo) / (smoothHi - smoothLo);
-    if (t <= 0) return [fnx, fny, fnz];
+    if (t <= 0) { out[0] = fnx; out[1] = fny; out[2] = fnz; return; }
     const x = fnx*(1-t) + ax*t, y = fny*(1-t) + ay*t, z = fnz*(1-t) + az*t;
     const l = Math.hypot(x, y, z) || 1;
-    return [x/l, y/l, z/l];
+    out[0] = x/l; out[1] = y/l; out[2] = z/l;
   };
+  const colA = [0,0,0], colB = [0,0,0], colC = [0,0,0];
+  const paletteInto = (hsl, out) => {
+    if (hsl === 12345678) return false;
+    const rgb = (ctx.pix3d.colourTable?.[hsl & 0xffff] ?? 0);
+    out[0] = linearLut[(rgb >> 16) & 255]; out[1] = linearLut[(rgb >> 8) & 255]; out[2] = linearLut[rgb & 255];
+    return true;
+  };
+  const faceColourA = m.faceColourA, faceColourB = m.faceColourB, faceColourC = m.faceColourC;
   for (let f = 0; f < faces; f++) {
     if (!faceValid[f]) continue;
     const rt = m.faceRenderType ? m.faceRenderType[f] : 0;
-    const ia = m.faceVertexA[f], ib = m.faceVertexB[f], ic = m.faceVertexC[f];
-    const normal = [faceNormals[f*3], faceNormals[f*3+1], faceNormals[f*3+2]];
-    const na = cornerNormal(ia, f), nb = cornerNormal(ib, f), nc = cornerNormal(ic, f);
+    const ia = fva[f], ib = fvb[f], ic = fvc[f];
+    const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
+    cornerNormal(ia, fnx, fny, fnz, na);
+    cornerNormal(ib, fnx, fny, fnz, nb);
+    cornerNormal(ic, fnx, fny, fnz, nc);
     const type = rt & 3;
     if (type >= 2) {
       const texIdx = rt >> 2;
@@ -278,62 +305,62 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
       const texMaterial = textureMaterial(texId);
       const material = textured ? (texMaterial === 'water' ? 'plain' : texMaterial) : 'plain';
       const builder = store.get(chunk, material, textured);
-      let colA, colB, colC;
+      let cA, cB, cC;
       if (type === 3) {
-        const c = shadeColor(m.faceColourA?.[f] ?? 0);
-        colA = colB = colC = c;
+        cA = cB = cC = shadeColor(faceColourA?.[f] ?? 0);
       } else {
-        colA = shadeColor(m.faceColourA?.[f] ?? 0);
-        colB = shadeColor(m.faceColourB?.[f] ?? 0);
-        colC = shadeColor(m.faceColourC?.[f] ?? 0);
+        cA = shadeColor(faceColourA?.[f] ?? 0);
+        cB = shadeColor(faceColourB?.[f] ?? 0);
+        cC = shadeColor(faceColourC?.[f] ?? 0);
       }
       let uvA = [0, 0], uvB = [0, 0], uvC = [0, 0];
       if (textured && m.faceTextureP && m.faceTextureM && m.faceTextureN && texIdx >= 0 && texIdx < m.numT) {
         const tP = m.faceTextureP[texIdx], tM = m.faceTextureM[texIdx], tN = m.faceTextureN[texIdx];
         if (tP >= 0 && tM >= 0 && tN >= 0 && tP < n && tM < n && tN < n) {
           const basis = textureBasis(m, tP, tM, tN);
-          const pa = projectUv(basis, m.pointX[ia], m.pointY[ia], m.pointZ[ia]);
-          const pb = projectUv(basis, m.pointX[ib], m.pointY[ib], m.pointZ[ib]);
-          const pc = projectUv(basis, m.pointX[ic], m.pointY[ic], m.pointZ[ic]);
-          uvA = atlasUv(clamp01(pa[0]), clamp01(pa[1]), texId);
-          uvB = atlasUv(clamp01(pb[0]), clamp01(pb[1]), texId);
-          uvC = atlasUv(clamp01(pc[0]), clamp01(pc[1]), texId);
+          const det = basis.det;
+          if (Math.abs(det) >= 1e-8) {
+            const uvFor = (vi) => {
+              const dx = pointX[vi] - basis.ax, dy = pointY[vi] - basis.ay, dz = pointZ[vi] - basis.az;
+              const du = dx * basis.ux + dy * basis.uy + dz * basis.uz;
+              const dv = dx * basis.vx + dy * basis.vy + dz * basis.vz;
+              return atlasUv(clamp01((du * basis.vv - dv * basis.uv) / det), clamp01((dv * basis.uu - du * basis.uv) / det), texId);
+            };
+            uvA = uvFor(ia); uvB = uvFor(ib); uvC = uvFor(ic);
+          }
         }
       }
-      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC, refineGeometry && !flatNormals);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, cA, cB, cC, uvA, uvB, uvC, refineGeometry && !flatNormals);
     } else {
-      let colA, colB, colC;
+      let cA, cB, cC;
       if (type === 1) {
-        colA = paletteColor(ctx.pix3d, m.faceColourA?.[f] ?? 0);
-        if (!colA) continue;
-        colB = colC = colA;
+        if (!paletteInto(faceColourA?.[f] ?? 0, colA)) continue;
+        cA = colA; cB = colA; cC = colA;
       } else {
-        colA = paletteColor(ctx.pix3d, m.faceColourA?.[f] ?? 0);
-        colB = paletteColor(ctx.pix3d, m.faceColourB?.[f] ?? 0);
-        colC = paletteColor(ctx.pix3d, m.faceColourC?.[f] ?? 0);
-        if (!colA || !colB || !colC) continue;
+        if (!paletteInto(faceColourA?.[f] ?? 0, colA) || !paletteInto(faceColourB?.[f] ?? 0, colB) || !paletteInto(faceColourC?.[f] ?? 0, colC)) continue;
+        cA = colA; cB = colB; cC = colC;
       }
-      const avg = [(colA[0] + colB[0] + colC[0]) / 3, (colA[1] + colB[1] + colC[1]) / 3, (colA[2] + colB[2] + colC[2]) / 3];
+      const ar = (cA[0] + cB[0] + cC[0]) / 3, ag = (cA[1] + cB[1] + cC[1]) / 3, ab = (cA[2] + cB[2] + cC[2]) / 3;
       const inferred = options?.forcedMaterial
-        ?? (allowInferred ? inferStaticMaterial(avg) : (options?.dynamicInfer ? inferDynamicMaterial(avg) : 'plain'));
+        ?? (allowInferred ? inferStaticMaterialRGB(ar, ag, ab) : (options?.dynamicInfer ? inferDynamicMaterialRGB(ar, ag, ab) : 'plain'));
       const builder = store.get(chunk, inferred, false);
-      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null, refineGeometry && !flatNormals);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, cA, cB, cC, null, null, null, refineGeometry && !flatNormals);
     }
   }
 }
 
 function addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC, refine = false) {
   const a = ia * 3, b = ib * 3, c = ic * 3;
-  const pA = [world[a], world[a + 1], world[a + 2]];
-  const pB = [world[b], world[b + 1], world[b + 2]];
-  const pC = [world[c], world[c + 1], world[c + 2]];
   if (!refine) {
-    const va = builder.vertex(pA[0], pA[1], pA[2], na[0], na[1], na[2], colA, uvA?.[0], uvA?.[1]);
-    const vb = builder.vertex(pB[0], pB[1], pB[2], nb[0], nb[1], nb[2], colB, uvB?.[0], uvB?.[1]);
-    const vc = builder.vertex(pC[0], pC[1], pC[2], nc[0], nc[1], nc[2], colC, uvC?.[0], uvC?.[1]);
+    const va = builder.vertex(world[a], world[a + 1], world[a + 2], na[0], na[1], na[2], colA, uvA?.[0] ?? 0, uvA?.[1] ?? 0);
+    const vb = builder.vertex(world[b], world[b + 1], world[b + 2], nb[0], nb[1], nb[2], colB, uvB?.[0] ?? 0, uvB?.[1] ?? 0);
+    const vc = builder.vertex(world[c], world[c + 1], world[c + 2], nc[0], nc[1], nc[2], colC, uvC?.[0] ?? 0, uvC?.[1] ?? 0);
     builder.i.push(va, vb, vc);
     return;
   }
+  const pA = [world[a], world[a + 1], world[a + 2]];
+  const pB = [world[b], world[b + 1], world[b + 2]];
+  const pC = [world[c], world[c + 1], world[c + 2]];
   const phongMid = (p0, p1, n0, n1) => {
     const m = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5];
     const d0 = (m[0] - p0[0]) * n0[0] + (m[1] - p0[1]) * n0[1] + (m[2] - p0[2]) * n0[2];
@@ -676,6 +703,50 @@ function addDecor(store, decor, chunk, ctx, level = 0) {
   }
 }
 
+function applyTile(store, world, pix3d, atlas, ctx, level, x, z, chunk) {
+  const tile = world.squares?.[level]?.[x]?.[z];
+  if (!tile) return;
+  if (tile.quickGround) addQuickGround(store, world, pix3d, atlas, level, x, z, tile.quickGround, chunk);
+  else if (tile.ground) addGround(store, world, pix3d, atlas, level, x, z, tile.ground, chunk);
+
+  const wall = tile.wall;
+  if (wall) {
+    const wallHit = ctx.locLookup ? ctx.locLookup(wall.typecode) : null;
+    const wallOptions = wallHit?.options ?? null;
+    pushObjectLights(ctx, wallHit, { x: wall.x, y: wall.y, z: wall.z }, level);
+    addModelSource(store, wall.model1, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
+    addModelSource(store, wall.model2, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
+  }
+  if (tile.decor) addDecor(store, tile.decor, chunk, ctx, level);
+  if (tile.groundDecor) {
+    const gd = tile.groundDecor;
+    const gdHit = ctx.locLookup ? ctx.locLookup(gd.typecode) : null;
+    pushObjectLights(ctx, gdHit, { x: gd.x, y: gd.y, z: gd.z }, level);
+    addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx, true, gdHit?.options ?? null);
+  }
+  if (tile.groundObject) {
+    const go = tile.groundObject;
+    const y = go.y - (go.height || 0);
+    addModelSource(store, go.bottomObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
+    addModelSource(store, go.middleObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
+    addModelSource(store, go.topObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
+  }
+  const sprites = tile.sprites;
+  if (sprites) {
+    for (let i = 0; i < (tile.spriteCount | 0); i++) {
+      const sprite = sprites[i];
+      if (!sprite || ctx.dynamicSet?.has(sprite)) continue;
+      const spHit = ctx.locLookup ? ctx.locLookup(sprite.typecode) : null;
+      pushObjectLights(ctx, spHit, { x: sprite.x, y: sprite.y, z: sprite.z }, level);
+      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx, true, spHit?.options ?? null);
+    }
+  }
+}
+
+export function createStaticCache() {
+  return { chunks: new Map(), epoch: -1, atlas: null, splatKey: '', splatTextures: null };
+}
+
 export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, options = {}) {
   const store = createStore(revision, 's');
   const ctx = { pix3d, atlas, sinTable: pix3d.sinTable, cosTable: pix3d.cosTable };
@@ -698,91 +769,94 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, option
       return result;
     };
   }
+  const levels = Math.min(world.maxTileLevel | 0, (maxLevel | 0) + 1);
+  const maxTileX = world.maxTileX | 0, maxTileZ = world.maxTileZ | 0;
+  const cache = options.cache ?? null;
+  const revs = world.hdChunkRevisions ?? null;
+  const epoch = world.hdLayoutEpoch ?? 0;
+  const chunksX = Math.ceil(maxTileX / CHUNK), chunksZ = Math.ceil(maxTileZ / CHUNK);
+  const scene = { meshes: [], lights: [] };
+
   const dynamicSet = new Set();
   const dynamic = world.dynamicSprites ?? [];
   for (let i = 0; i < (world.dynamicCount | 0); i++) if (dynamic[i]) dynamicSet.add(dynamic[i]);
+  ctx.dynamicSet = dynamicSet;
 
-  const levels = Math.min(world.maxTileLevel | 0, (maxLevel | 0) + 1);
-  const maxTileX = world.maxTileX | 0, maxTileZ = world.maxTileZ | 0;
-  const splatTextures = buildSplatMaps(world, pix3d, levels, maxTileX, maxTileZ);
-  for (let level = 0; level < levels; level++) {
-    const tiles = world.squares?.[level];
-    if (!tiles) continue;
-    for (let x = 0; x < maxTileX; x++) {
-      const row = tiles[x];
-      if (!row) continue;
-      for (let z = 0; z < maxTileZ; z++) {
-        const tile = row[z];
-        if (!tile) continue;
-        const chunk = `${level}:${(x / CHUNK) | 0}:${(z / CHUNK) | 0}`;
-        if (tile.quickGround) addQuickGround(store, world, pix3d, atlas, level, x, z, tile.quickGround, chunk);
-        else if (tile.ground) addGround(store, world, pix3d, atlas, level, x, z, tile.ground, chunk);
-
-        const wall = tile.wall;
-        if (wall) {
-          const wallHit = ctx.locLookup ? ctx.locLookup(wall.typecode) : null;
-          const wallOptions = wallHit?.options ?? null;
-          pushObjectLights(ctx, wallHit, { x: wall.x, y: wall.y, z: wall.z }, level);
-          addModelSource(store, wall.model1, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
-          addModelSource(store, wall.model2, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
-        }
-        if (tile.decor) addDecor(store, tile.decor, chunk, ctx, level);
-        if (tile.groundDecor) {
-          const gd = tile.groundDecor;
-          const gdHit = ctx.locLookup ? ctx.locLookup(gd.typecode) : null;
-          pushObjectLights(ctx, gdHit, { x: gd.x, y: gd.y, z: gd.z }, level);
-          addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx, true, gdHit?.options ?? null);
-        }
-        if (tile.groundObject) {
-          const go = tile.groundObject;
-          const y = go.y - (go.height || 0);
-          addModelSource(store, go.bottomObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
-          addModelSource(store, go.middleObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
-          addModelSource(store, go.topObj, { x: go.x, y, z: go.z, yaw: 0 }, chunk, ctx);
-        }
-        const sprites = tile.sprites;
-        if (sprites) {
-          for (let i = 0; i < (tile.spriteCount | 0); i++) {
-            const sprite = sprites[i];
-            if (!sprite || dynamicSet.has(sprite)) continue;
-            const spHit = ctx.locLookup ? ctx.locLookup(sprite.typecode) : null;
-            pushObjectLights(ctx, spHit, { x: sprite.x, y: sprite.y, z: sprite.z }, level);
-            addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx, true, spHit?.options ?? null);
+  let splatTextures;
+  let chunkMs = 0, splatMs = 0;
+  const chunkStart = performance.now();
+  if (cache && revs) {
+    if (cache.atlas !== atlas || cache.epoch !== epoch) {
+      cache.chunks.clear(); cache.splatKey = ''; cache.splatTextures = null;
+      cache.atlas = atlas; cache.epoch = epoch;
+    }
+    const refineKey = ctx.staticRefine ? 1 : 0;
+    for (let level = 0; level < levels; level++) {
+      for (let cx = 0; cx < chunksX; cx++) {
+        for (let cz = 0; cz < chunksZ; cz++) {
+          const key = `${level}:${cx}:${cz}`;
+          const rev = revs[level]?.[cx]?.[cz] ?? 0;
+          let entry = cache.chunks.get(key);
+          if (!entry || entry.rev !== rev || entry.refine !== refineKey) {
+            const chunkStore = createStore(revision, 's');
+            const chunkCtx = { ...ctx, lights: [] };
+            const x0 = cx * CHUNK, z0 = cz * CHUNK;
+            const x1 = Math.min(maxTileX, x0 + CHUNK), z1 = Math.min(maxTileZ, z0 + CHUNK);
+            for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) applyTile(chunkStore, world, pix3d, atlas, chunkCtx, level, x, z, key);
+            entry = { rev, refine: refineKey, meshes: chunkStore.meshes(), lights: chunkCtx.lights };
+            cache.chunks.set(key, entry);
+            ctx.refineBudget = chunkCtx.refineBudget;
           }
+          for (const mesh of entry.meshes) scene.meshes.push(mesh);
+          for (const light of entry.lights) scene.lights.push(light);
         }
       }
     }
+    chunkMs = performance.now() - chunkStart;
+    const splatKey = `${world.hdTerrainRevision ?? 0}|${levels}`;
+    const splatStart = performance.now();
+    if (cache.splatKey !== splatKey || !cache.splatTextures) {
+      cache.splatTextures = buildSplatMaps(world, pix3d, levels, maxTileX, maxTileZ);
+      cache.splatKey = splatKey;
+    }
+    splatMs = performance.now() - splatStart;
+    splatTextures = cache.splatTextures;
+  } else {
+    for (let level = 0; level < levels; level++) {
+      for (let x = 0; x < maxTileX; x++) for (let z = 0; z < maxTileZ; z++) applyTile(store, world, pix3d, atlas, ctx, level, x, z, `${level}:${(x / CHUNK) | 0}:${(z / CHUNK) | 0}`);
+    }
+    scene.meshes = store.meshes(); scene.lights = ctx.lights ?? [];
+    chunkMs = performance.now() - chunkStart;
+    const splatStart = performance.now();
+    splatTextures = buildSplatMaps(world, pix3d, levels, maxTileX, maxTileZ);
+    splatMs = performance.now() - splatStart;
   }
-  const scene = { meshes: store.meshes(), lights: ctx.lights ?? [] };
+  scene.profile = { chunkMs, splatMs };
   scene.textures = [];
   if (atlas?.texture) scene.textures.push(atlas.texture);
-  for (const texture of splatTextures) scene.textures.push(texture);
+  for (const texture of splatTextures ?? []) scene.textures.push(texture);
   return scene;
 }
 
 export function createDynamicCache() {
-  return { ids: new WeakMap(), nextId: 1, entries: new Map() };
+  return {
+    ids: new WeakMap(), nextId: 1, nextVariant: 1, entries: new Map(),
+    generation: 0, lastOut: null, rebuilds: 0, hits: 0,
+  };
 }
 
-function dynamicSignature(sprite, refineGeometry = false) {
+function dynamicKey(sprite, refine) {
   const m = sprite.model ?? {};
-  const parts = [
-    sprite.x | 0, sprite.y | 0, sprite.z | 0, sprite.yaw | 0,
-    m.primaryAnim, m.primaryAnimFrame, m.primaryAnimCycle,
-    m.secondaryAnim, m.secondaryAnimFrame, m.secondaryAnimCycle,
-    m.spotanimId, m.spotanimFrame, m.spotanimCycle,
-    m.animFrame, m.animCycle, m.animComplete ? 1 : 0,
-    m.lowMemory ? 1 : 0, m.ready ? 1 : 0, m.dstYaw | 0, m.level | 0,
-  ];
-  if (m.appearance) parts.push(Array.prototype.join.call(m.appearance, ','));
-  if (m.colour) parts.push(Array.prototype.join.call(m.colour, ','));
-  if (m.gender !== undefined) parts.push(m.gender);
-  if (m.transmog) parts.push('tm');
-  if (m.locModel) parts.push('lm' + (m.locStopCycle | 0));
-  if (m.type?.id !== undefined) parts.push('t' + m.type.id);
-  if (m.spotanim?.id !== undefined) parts.push('s' + m.spotanim.id);
-  parts.push(refineGeometry ? 'r1' : 'r0');
-  return parts.join(';');
+  let k = `${m.primaryAnim ?? ''},${m.primaryAnimFrame ?? ''},`
+    + `${m.secondaryAnim ?? ''},${m.secondaryAnimFrame ?? ''},`
+    + `${m.spotanimId ?? ''},${m.spotanimFrame ?? ''},`
+    + `${m.animFrame ?? ''},${m.animComplete ? 1 : 0},`
+    + `${m.lowMemory ? 1 : 0},${m.ready ? 1 : 0},${m.dstYaw | 0},${m.level | 0},`
+    + `${m.gender ?? ''},${m.transmog ? 1 : 0},${m.locModel ? 'lm' + (m.locStopCycle | 0) : ''},`
+    + `${m.type?.id ?? ''},${m.spotanim?.id ?? ''},${refine ? 'r1' : 'r0'}`;
+  if (m.appearance) k += '|a' + Array.prototype.join.call(m.appearance, ',');
+  if (m.colour) k += '|c' + Array.prototype.join.call(m.colour, ',');
+  return k;
 }
 
 export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
@@ -790,20 +864,23 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
   const ctx = { pix3d, atlas, sinTable: pix3d.sinTable, cosTable: pix3d.cosTable };
   const dynamic = world.dynamicSprites ?? [];
   const count = world.dynamicCount | 0;
-  const active = new Set();
+  const gen = ++cache.generation;
   const out = [];
+  let transformsChanged = false;
   for (let i = 0; i < count; i++) {
     const sprite = dynamic[i];
     if (!sprite || !sprite.model) continue;
     let id = cache.ids.get(sprite.model);
     if (!id) { id = cache.nextId++; cache.ids.set(sprite.model, id); }
-    const key = `d${id}`;
-    active.add(key);
-    const sig = dynamicSignature(sprite, refineGeometry);
+    const key = `d${id}|${dynamicKey(sprite, refineGeometry)}`;
     let entry = cache.entries.get(key);
-    if (!entry || entry.sig !== sig) {
-      const revision = (entry?.revision ?? 0) + 1;
-      const store = createStore(revision, key);
+    const yaw = (sprite.yaw | 0) & 0x7ff;
+    const sy = yaw ? ctx.sinTable[yaw] / 65536 : 0;
+    const cy = yaw ? ctx.cosTable[yaw] / 65536 : 1;
+    const tx = (sprite.x / TILE) || 0, ty = (-sprite.y / TILE) || 0, tz = (-sprite.z / TILE) || 0;
+    if (!entry) {
+      const variant = cache.nextVariant++;
+      const store = createStore(cache.nextVariant, `d${id}-${variant}`);
       const override = resolveModelOverride(sprite.type?.name, { kind: 'npc' });
       const modelOptions = {
         dynamicInfer: true,
@@ -812,13 +889,37 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
         smoothLo: 0.42, smoothHi: 0.66,
         refineGeometry,
       };
-      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false, modelOptions);
-      entry = { sig, revision, meshes: store.meshes() };
+      addModelSource(store, sprite.model, { x: 0, y: 0, z: 0, yaw: 0 }, '', ctx, false, modelOptions);
+      const meshes = store.meshes();
+      for (const mesh of meshes) mesh.transform = [tx, ty, tz, sy, cy];
+      entry = { meshes, lastUsed: gen };
       cache.entries.set(key, entry);
+      cache.rebuilds++;
+    } else {
+      cache.hits++;
+      for (const mesh of entry.meshes) {
+        const tr = mesh.transform;
+        if (tr[0] !== tx || tr[1] !== ty || tr[2] !== tz || tr[3] !== sy || tr[4] !== cy) {
+          tr[0] = tx; tr[1] = ty; tr[2] = tz; tr[3] = sy; tr[4] = cy;
+          transformsChanged = true;
+        }
+      }
     }
+    entry.lastUsed = gen;
     for (const mesh of entry.meshes) out.push(mesh);
   }
-  for (const key of [...cache.entries.keys()]) if (!active.has(key)) cache.entries.delete(key);
+  for (const [key, entry] of cache.entries) {
+    if (gen - entry.lastUsed > 300) cache.entries.delete(key);
+  }
+  if (cache.entries.size > 600) {
+    const oldest = [...cache.entries.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed).slice(0, cache.entries.size - 600);
+    for (const [key] of oldest) cache.entries.delete(key);
+  }
+  const prev = cache.lastOut;
+  let same = !transformsChanged && !!prev && prev.length === out.length;
+  if (same) for (let i = 0; i < out.length; i++) if (prev[i] !== out[i]) { same = false; break; }
+  if (same) return prev;
+  cache.lastOut = out;
   return out;
 }
 

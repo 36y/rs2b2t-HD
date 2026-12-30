@@ -86,6 +86,21 @@ function bounds(positions) {
   const radius=Math.hypot(max[0]-center[0],max[1]-center[1],max[2]-center[2]);
   return {min,max,center,radius};
 }
+function transformBounds(b,t) {
+  if(!t)return b;
+  const tx=t[0],ty=t[1],tz=t[2],s=t[3],c=t[4];
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,minZ=Infinity,maxZ=-Infinity;
+  for(let i=0;i<8;i++){
+    const x=(i&1)?b.max[0]:b.min[0],y=(i&2)?b.max[1]:b.min[1],z=(i&4)?b.max[2]:b.min[2];
+    const px=x*c-z*s+tx,py=y+ty,pz=x*s+z*c+tz;
+    if(px<minX)minX=px;if(px>maxX)maxX=px;
+    if(py<minY)minY=py;if(py>maxY)maxY=py;
+    if(pz<minZ)minZ=pz;if(pz>maxZ)maxZ=pz;
+  }
+  const min=[minX,minY,minZ],max=[maxX,maxY,maxZ];
+  const center=[(minX+maxX)/2,(minY+maxY)/2,(minZ+maxZ)/2];
+  return {min,max,center,radius:Math.hypot(maxX-center[0],maxY-center[1],maxZ-center[2])};
+}
 function unionBounds(iterable) {
   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
   let count=0;
@@ -170,8 +185,10 @@ function upload(gl, mesh) {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
     gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
     if(gl.getError()!==gl.NO_ERROR)throw new Error('WebGL geometry upload failed (GPU memory or driver error)');
+    const localBounds=bounds(positions);
+    const transform=Array.isArray(mesh.transform)&&mesh.transform.length===5?mesh.transform.slice(0,5):null;
     return {...data,revision:mesh.revision??0, count:indices.length, bytes:vertices.byteLength+indices.byteLength,
-      bounds:bounds(positions),material:MATERIALS.indexOf(mesh.material),opacity:mesh.opacity??1, distance:0,
+      localBounds,transform,bounds:transformBounds(localBounds,transform),material:MATERIALS.indexOf(mesh.material),opacity:mesh.opacity??1, distance:0,
       textureId:mesh.textureId??null, splatTextureId:mesh.splatTextureId??null,
       alphaTest:!!mesh.alphaTest, cullBack:!!mesh.cullBack};
   } catch(error) {destroyMesh(gl,data);gl.bindVertexArray(null);throw error;}
@@ -209,18 +226,32 @@ function createDetailArray(gl, data, size, layers, srgb, anisoExt, maxAniso) {
     return {handle,bytes:data.byteLength};
   } catch(error) {gl.deleteTexture(handle);throw error;}
 }
-function syncGeometry(gl, meshes, previous) {
+function syncGeometry(gl, meshes, previous, keepUnused=false, frame=0) {
   const next=new Map(), added=[];let uploaded=0;
+  if(keepUnused)for(const [id,resource] of previous){resource.active=false;next.set(id,resource);}
   try {
     for(const mesh of meshes){
-      let resource=previous.get(mesh.id);
+      const prior=previous.get(mesh.id);
+      let resource=prior;
       if(!unchanged(resource,mesh)){
         resource=upload(gl,mesh);added.push(resource);uploaded+=resource.bytes;
+        if(prior)destroyMesh(gl,prior);
       }
+      if(keepUnused&&resource.localBounds&&Array.isArray(mesh.transform)&&mesh.transform.length===5){
+        resource.transform=mesh.transform;
+        resource.bounds=transformBounds(resource.localBounds,resource.transform);
+      }
+      resource.active=true;resource.lastUsed=frame;
       next.set(mesh.id,resource);
     }
   } catch(error){for(const resource of added)destroyMesh(gl,resource);throw error;}
-  for(const [id,resource] of previous)if(next.get(id)!==resource)destroyMesh(gl,resource);
+  if(keepUnused){
+    for(const [id,resource] of next){
+      if(resource.active===false&&frame-(resource.lastUsed??frame)>300){destroyMesh(gl,resource);next.delete(id);}
+    }
+  } else {
+    for(const [id,resource] of previous)if(next.get(id)!==resource)destroyMesh(gl,resource);
+  }
   return {next,uploaded,uploadCount:added.length};
 }
 function unchanged(resource,mesh) {
@@ -281,7 +312,8 @@ export class HdRenderer {
     this.cachedMaterialLibrary=null;this.themeName='temperate';
     this.anisoExt=null;this.maxAniso=1;
     this.stats={frames:0,drawCalls:0,shadowDrawCalls:0,triangles:0,gpuBytes:0,
-      uploadedBytes:0,meshUploads:0,meshCount:0,visibleMeshes:0,shadowMapSize:0,width:0,height:0,cpuMs:0};
+      uploadedBytes:0,meshUploads:0,meshCount:0,visibleMeshes:0,shadowMapSize:0,width:0,height:0,cpuMs:0,
+      gpuMs:0,gpuName:'unknown',hardwareAccelerated:false,timerQuery:false};
     this.view=new Float32Array(16);this.projection=new Float32Array(16);
     this.vp=new Float32Array(16);this.lightView=new Float32Array(16);
     this.lightOrtho=new Float32Array(16);this.lightVP=new Float32Array(16);
@@ -291,7 +323,10 @@ export class HdRenderer {
     this.frustum=new Float32Array(24);
     this.opaque=[];this.transparent=[];this.water=[];
     this.pointLights=[];this.pointPositions=new Float32Array(24);this.pointColors=new Float32Array(24);this.pointRadii=new Float32Array(8);
-    this.post=null;this.hdrSupported=false;
+    this.cascadeCorners=new Float32Array(24);this.cascadeQ=new Float32Array(4);
+    this.terrainLayers=Int32Array.of(0,1,2,3);this.terrainCounts=Int32Array.of(1,1,1,1);
+    this.modelLayers=Int32Array.of(-1,-1,2,3,4,-1,6,7,8,9,10,11,12,-1);
+    this.timerExt=null;this.gpuPending=[];this.post=null;this.hdrSupported=false;
     this.onLost=(event)=>{
       event.preventDefault();
       if(this.status==='destroyed')return;
@@ -305,6 +340,7 @@ export class HdRenderer {
     this.pointPositions=new Float32Array(24);
     this.pointColors=new Float32Array(24);
     this.pointRadii=new Float32Array(8);
+    this.timerExt=null;this.gpuPending.length=0;this.stats.gpuMs=0;
     this.shadow=null;this.skyVao=null;this.stats.gpuBytes=0;this.stats.shadowMapSize=0;
     };
     this.onRestored=()=>{
@@ -326,8 +362,14 @@ export class HdRenderer {
     const gl=this.gl;
     this.anisoExt=gl.getExtension('EXT_texture_filter_anisotropic')||gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')||null;
     this.maxAniso=this.anisoExt?Math.min(16,gl.getParameter(this.anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
+    const debugInfo=gl.getExtension('WEBGL_debug_renderer_info');
+    const gpuName=debugInfo?gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+    this.timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2')||null;
+    this.stats.gpuName=String(gpuName??'unknown');
+    this.stats.hardwareAccelerated=!/swiftshader|llvmpipe|software|microsoft basic render/i.test(this.stats.gpuName);
+    this.stats.timerQuery=!!this.timerExt;
     this.mainProgram=program(gl,sceneVertex,sceneFragment,[
-      'uViewProjection','uView','uLightProjection[0]','uShadowMap','uTexture','uSplatMap','uHasTexture','uHasSplat',
+      'uViewProjection','uView','uLightProjection[0]','uMeshOffset','uMeshYaw','uShadowMap','uTexture','uSplatMap','uHasTexture','uHasSplat',
       'uAlphaTest','uCascadeCount','uCascadeSplits[0]','uDetailAlbedo','uDetailNormal','uDetailAvgLuma[0]',
       'uCamera','uSunDirection','uSunColor','uFogColor','uFogDensity','uTime','uExposure','uAmbientStrength',
       'uAmbientSkyColor','uAmbientGroundColor','uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uDirect',
@@ -335,7 +377,7 @@ export class HdRenderer {
       'uAssetLibrary','uTerrainLayers','uTerrainCounts','uModelLayers[0]','uWaterSurface','uWaterDepthColor',
       'uWaterFoamColor','uWaterFresnel','uWaterOpacity','uWaterSpecStrength','uWaterSpecGloss',
       'uWaterNormalStrength','uWaterDuration','uPointCount','uPointPos[0]','uPointColor[0]','uPointRadius[0]','uWaterNormalA','uWaterNormalB','uWaterFoamLayer']);
-    this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection']);
+    this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection','uMeshOffset','uMeshYaw']);
     this.skyProgram=program(gl,skyVertex,skyFragment,[
       'uFogColor','uSunColor','uSunDirection','uCamera','uForward','uRight','uUp','uTanFov','uAspect','uExposure','uDirect']);
     this.hdrSupported=!!gl.getExtension('EXT_color_buffer_float');
@@ -487,7 +529,11 @@ export class HdRenderer {
   updateMemoryStats(){
     let bytes=(this.shadow?.size??0)**2*GL_BYTES_PER_DEPTH_PIXEL*(this.shadow?.cascades??1);
     for(const mesh of this.resources.values())bytes+=mesh.bytes;
-    for(const mesh of this.dynamicResources.values())bytes+=mesh.bytes;
+    let activeDynamic=0;
+    for(const mesh of this.dynamicResources.values()){
+      bytes+=mesh.bytes;
+      if(mesh.active!==false)activeDynamic++;
+    }
     for(const texture of this.textures.values())bytes+=texture.bytes;
     bytes+=this.detailBytes;
     if(this.post){
@@ -496,7 +542,7 @@ export class HdRenderer {
       if(p.msaaFbo)bytes+=p.width*p.height*12*(p.msaaSamples??4);
     }
     this.stats.gpuBytes=bytes;
-    this.stats.meshCount=this.resources.size+this.dynamicResources.size;
+    this.stats.meshCount=this.resources.size+activeDynamic;
     this.stats.shadowMapSize=this.config.shadows?(this.shadow?.size??0):0;
   }
   assertAlive(){if(this.status==='destroyed')throw new Error('Renderer has been destroyed');}
@@ -537,7 +583,7 @@ export class HdRenderer {
     validateScene({meshes});
     if(this.status==='lost'){this.cachedDynamic=meshes;return this.stats;}
     if(this.status==='error')throw this.lastError??new Error('Renderer unavailable');
-    const synced=syncGeometry(this.gl,meshes,this.dynamicResources);
+    const synced=syncGeometry(this.gl,meshes,this.dynamicResources,true,this.stats.frames);
     this.dynamicResources=synced.next;this.cachedDynamic=meshes;
     this.stats.uploadedBytes+=synced.uploaded;this.stats.meshUploads+=synced.uploadCount;
     this.updateMemoryStats();
@@ -643,8 +689,8 @@ export class HdRenderer {
     const tanFov=Math.tan(camera.fov/2);
     const sun=this.config.sunDirection;
     const sunUp=Math.abs(sun[1])>0.99?[0,0,1]:UNIT_Y;
-    const corners=new Float32Array(24);
-    const q=[0,0,0,0];
+    const corners=this.cascadeCorners;
+    const q=this.cascadeQ;
     for(let c=0;c<3;c++){
       if(c>=n){
         this.lightVPs.set(this.lightVPs.subarray((n-1)*16,n*16),c*16);
@@ -700,6 +746,12 @@ export class HdRenderer {
     multiply(this.vp,this.projection,this.view);planes(this.frustum,this.vp);
     const stats=this.stats;
     stats.drawCalls=0;stats.shadowDrawCalls=0;stats.triangles=0;stats.visibleMeshes=0;
+    const stats0=stats;
+    let timerQuery=null;
+    if(this.timerExt&&this.gpuPending.length<4){
+      timerQuery=gl.createQuery();
+      if(timerQuery)gl.beginQuery(this.timerExt.TIME_ELAPSED_EXT,timerQuery);else timerQuery=null;
+    }
     const useShadows=config.shadows&&config.shadowKernel>0;
     if(useShadows) {
       this.prepareCascades(camera,config.shadowDistance);
@@ -718,7 +770,10 @@ export class HdRenderer {
         const frustum=this.lightFrustums[c];
         for(const map of [this.resources,this.dynamicResources]){
           for(const r of map.values()){
-            if(r.opacity<1||r.material===5||!r.count||!inFrustum(r.bounds,frustum))continue;
+            if(r.active===false||r.opacity<1||r.material===5||!r.count||!inFrustum(r.bounds,frustum))continue;
+            const dt=r.transform;
+            gl.uniform3f(this.depthProgram.u.uMeshOffset,dt?dt[0]:0,dt?dt[1]:0,dt?dt[2]:0);
+            gl.uniform2f(this.depthProgram.u.uMeshYaw,dt?dt[3]:0,dt?dt[4]:1);
             gl.bindVertexArray(r.vao);gl.drawElements(gl.TRIANGLES,r.count,gl.UNSIGNED_INT,0);
             stats.shadowDrawCalls++;
           }
@@ -804,9 +859,12 @@ export class HdRenderer {
     gl.uniform1i(u.uAlphaTest,0);
     const lib=this.cachedMaterialLibrary;
     gl.uniform1i(u.uAssetLibrary,lib?1:0);
-    gl.uniform4iv(u.uTerrainLayers,new Int32Array([0,1,2,3]));
-    gl.uniform4iv(u.uTerrainCounts,new Int32Array([1,1,1,1]));
-    gl.uniform1iv(u['uModelLayers[0]'],new Int32Array([-1,-1,2,3,4,-1,6,7,8,9,10,11,12,-1]));
+    this.terrainLayers.set([0,1,2,3]);
+    this.terrainCounts.set([1,1,1,1]);
+    this.modelLayers.set([-1,-1,2,3,4,-1,6,7,8,9,10,11,12,-1]);
+    gl.uniform4iv(u.uTerrainLayers,this.terrainLayers);
+    gl.uniform4iv(u.uTerrainCounts,this.terrainCounts);
+    gl.uniform1iv(u['uModelLayers[0]'],this.modelLayers);
     gl.uniform3f(u.uWaterSurface,0.045,0.18,0.205);
     gl.uniform3f(u.uWaterDepthColor,0.006,0.036,0.064);
     gl.uniform3f(u.uWaterFoamColor,0.86,0.92,0.94);
@@ -835,21 +893,20 @@ export class HdRenderer {
     if(lib){
       const theme=lib.themes?.[this.themeName]??lib.themes?.temperate;
       if(theme?.terrain){
-        const bases=new Int32Array(4),counts=new Int32Array([1,1,1,1]);
         for(let i=0;i<4;i++){
           const slot=theme.terrain[i]??theme.terrain[0];
-          bases[i]=slot?.base??i;counts[i]=Math.max(1,slot?.count??1);
+          this.terrainLayers[i]=slot?.base??i;this.terrainCounts[i]=Math.max(1,slot?.count??1);
         }
-        gl.uniform4iv(u.uTerrainLayers,bases);
-        gl.uniform4iv(u.uTerrainCounts,counts);
+        gl.uniform4iv(u.uTerrainLayers,this.terrainLayers);
+        gl.uniform4iv(u.uTerrainCounts,this.terrainCounts);
       }
       if(theme?.materials){
         const m=theme.materials;
-        const layers=new Int32Array([-1,-1,m.stone??lib.indices?.wall_stone??2,m.wood??lib.indices?.wood_grain??3,
+        this.modelLayers.set([-1,-1,m.stone??lib.indices?.wall_stone??2,m.wood??lib.indices?.wood_grain??3,
           m.foliage??lib.indices?.leaves??4,-1,m.metal??lib.indices?.metal??6,m.bark??lib.indices?.bark??7,
           m.fabric??lib.indices?.fabric??8,m.leather??lib.indices?.fur??9,m.plaster??lib.indices?.plaster??10,
           m.roof??lib.indices?.roof_shingles??11,m.glass??lib.indices?.gem??12,m.rock??lib.indices?.rock_smooth??13]);
-        gl.uniform1iv(u['uModelLayers[0]'],layers);
+        gl.uniform1iv(u['uModelLayers[0]'],this.modelLayers);
       }
       const water=lib.water?.[theme?.water??'WATER']??lib.water?.WATER;
       if(water){
@@ -871,7 +928,7 @@ export class HdRenderer {
     this.opaque.length=0;this.transparent.length=0;this.water.length=0;
     for(const map of [this.resources,this.dynamicResources]){
       for(const r of map.values()){
-        if(!r.count||r.opacity<=0||!inFrustum(r.bounds,this.frustum))continue;
+        if(r.active===false||!r.count||r.opacity<=0||!inFrustum(r.bounds,this.frustum))continue;
         if(usePost && config.water && r.material===5){
           const c=r.bounds.center,p=camera.position;
           r.distance=(c[0]-p[0])**2+(c[1]-p[1])**2+(c[2]-p[2])**2;
@@ -909,6 +966,9 @@ export class HdRenderer {
         boundSplat=splatId;
       }
       setCull(r.cullBack);
+      const tr=r.transform;
+      gl.uniform3f(u.uMeshOffset,tr?tr[0]:0,tr?tr[1]:0,tr?tr[2]:0);
+      gl.uniform2f(u.uMeshYaw,tr?tr[3]:0,tr?tr[4]:1);
       gl.uniform1i(u.uAlphaTest,r.alphaTest?1:0);
       gl.uniform1i(u.uMaterial,r.material);
       gl.uniform1f(u.uOpacity,r.opacity);
@@ -955,8 +1015,28 @@ export class HdRenderer {
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
     if(usePost)this.renderPost(gl,config,camera,far);
-    stats.frames++;stats.cpuMs=performance.now()-start;
-    return stats;
+    if(timerQuery){
+      gl.endQuery(this.timerExt.TIME_ELAPSED_EXT);
+      this.gpuPending.push(timerQuery);
+      this.pollGpuTimer();
+    }
+    stats0.frames++;stats0.cpuMs=performance.now()-start;
+    return stats0;
+  }
+  pollGpuTimer(){
+    const gl=this.gl,ext=this.timerExt;
+    if(!ext)return;
+    if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
+      for(const q of this.gpuPending)gl.deleteQuery(q);
+      this.gpuPending.length=0;this.stats.gpuMs=0;return;
+    }
+    while(this.gpuPending.length){
+      const q=this.gpuPending[0];
+      if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
+      const ns=Number(gl.getQueryParameter(q,gl.QUERY_RESULT));
+      gl.deleteQuery(q);this.gpuPending.shift();
+      if(Number.isFinite(ns))this.stats.gpuMs=ns/1e6;
+    }
   }
   renderPost(gl,config,camera,far){
     const p=this.post;

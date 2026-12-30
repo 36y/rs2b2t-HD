@@ -12,8 +12,9 @@ node scripts/install-rs2b0t.mjs /path/to/rs2b0t
 
 It copies the renderer/contract and adapter into `<client>/src/hd/` and applies two small source patches:
 
-- `Client.ts`: imports `attachHdAdapter` and calls `afterWorldRender` with the client world, `areaGame` pixel map, roof level and `Pix3D` immediately after `world.renderAll(...)` and before `world.removeSprites()`. No simulation, input, network or automation code changes.
-- `World.ts`: adds a `revision` counter bumped by static scene mutators (`resetMap`, ground/wall/decor/object/scenery/loc mutations) so the adapter can detect scene changes without polling geometry.
+- `Client.ts`: imports `attachHdAdapter`, calls `beforeWorldRender` immediately before `world.renderAll(...)` and `afterWorldRender` with the client world, `areaGame` pixel map, roof level and `Pix3D` immediately after it and before `world.removeSprites()`. No simulation, input, network or automation code changes.
+- `World.ts`: adds a `revision` counter plus per-chunk revision counters bumped by static scene mutators (`resetMap`, ground/wall/decor/object/scenery/loc mutations), and a `hdSkipRaster` flag honoured by `World.renderAll`/`Model` for software-raster bypass while keeping picking traversal.
+- `Model.ts` / `Pix3D.ts`: `hdSkipRaster` fast paths skip face projection/rasterisation when not under the mouse and no-op the three classic software triangle fillers; AABB/face picking and ground picking still run.
 
 The adapter is validated against a local LostCityRS revision-289 engine/content pair and a login test account in headless Chromium/SwiftShader; details and metrics are in [validation.md](validation.md). It does **not** require bundling game assets: textures, models and palettes come from the running client at runtime.
 
@@ -26,22 +27,23 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 - Water pass uses a copied scene color/depth target for screen-space refraction, Fresnel sky reflection, sun glints and shoreline foam; direct-render fallback keeps the simpler sky-reflection path.
 - Regional environment profiles (temperate, desert, swamp, north) adjust sun/fog/ambient colors and exposure from world coordinates.
 - Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation (Y and Z flipped; proper rotation, not a mirror).
-- Stable static chunk IDs plus `setDynamic` snapshots; unchanged dynamic entities stay on GPU, changed animation/movement revisions re-upload, removed entities free resources.
+- Stable static chunk IDs plus revision caching per 26x26 chunk; only touched chunks (and neighbours for multi-tile objects) are re-extracted, atlas/loc/refinement changes invalidate the cache. Dynamic entities use cached local geometry, animation-cycle-insensitive keys and per-mesh GPU translation/yaw transforms; movement/yaw changes update transforms without remeshing or reuploading, changed animation frames build/upload a new cached variant, and recently used variants are retained then reaped.
 - `ssao` enabled on high/ultra presets with a depth texture from the HDR scene target; the composite applies it before bloom/tonemapping.
 - Cascaded shadow maps (2 layers on high, 3 on ultra; 2D depth array, geometric splits, per-cascade frustum culling) replace the single-map path.
-- Software renderer remains active for picking, entity overlays and instant fallback; HD only replaces `areaGame.data` pixels before overlays draw, so UI, input, minimap and menus behave as before.
+- Software rasterisation is skipped in HD mode, while traversal, picking, entity overlays, bot/plugin overlays and instant fallback remain; HD only replaces `areaGame.data` pixels before overlays draw, so UI, input, minimap and menus behave as before.
+- Diagnostics report GPU name/hardware flag, GPU timer-query ms, CPU frame ms, renderer submit ms, classic-pass ms, static/dynamic/UI ms, draw calls/shadows, heap and tracked GPU bytes.
 - Toggle: bottom-left button, F8 key, `?hd=0` query or `window.__hdClient.enable()/disable()`. Disable destroys the client renderer and releases its WebGL context; enable recreates it. Context loss falls back to classic and recovers on restore.
 - One renderer/offscreen canvas per client instance; two simultaneous clients were validated independently.
 
 ### Known limitations / next increments
 
-- The classic software scene pass still runs every frame in HD mode as the picking source. Extracting ground/entity picking separately (or skipping classic when no pick is pending) is the main performance follow-up.
-- Static snapshots rebuild on any `world.revision` change (full re-extraction/upload). Dirty-chunk/incremental loc updates and skipping unaffected chunks are next.
+- HD mode still performs classic scene traversal/visibility/picking and UI overlay generation because picking and overlays share those structures; software triangle rasterisation and model projection/sorting are skipped, cutting the measured classic pass from ~2.8 ms to ~0.25 ms on local hardware. Full map resets still rebuild all chunks once (~220 ms static conversion hitch during map load); small in-place tile updates rebuild only touched chunks.
+- Animated classic source texture frames are not refreshed into the HD atlas, and per-face `faceAlpha` remains unsupported.
 - Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, and animated static `ClientLocAnim` scenery only updates when the world changes.
 - Terrain splat masks classify tiles heuristically from texture IDs and perceptual palette colors, then blur at 128x128; special floors (e.g. painted/patterned tiles) collapse to the nearest grass/dirt/stone/wood category. Model detail is projected in world space rather than true tangent-space UVs; classic texture UV approximation is unchanged.
 - SSAO is single-pass depth-only. Water refraction is a screen-space distortion of the copied opaque scene with heuristic absorption/shore masks (no planar reflection/refraction of full scene geometry, no caustics); cascade splits use a hard transition without blending. Regional environment profiles are coordinate-tested heuristics, not map/area metadata.
 - The native-resolution scene plus HDR/refraction/shadow targets uses ~155-180 MiB at Ultra on occupied scenes after capping ultra shadows at 2048/3 cascades; multi-client uses reduced resolution, 1024/1 shadows and may be raised to 0.85. No real-GPU frame-time benchmark has been run.
-- Validation used local revision-289 engine/content and SwiftShader; production-server, audio and automated input/picking regression are still to be measured.
+- Local hardware profiling used NVIDIA RTX 4070 via ANGLE/D3D11 and the local revision-289 engine/content; production/live NG profiling, audio and full automated input/picking regression are still to be measured.
 
 ## Source audit anchors
 

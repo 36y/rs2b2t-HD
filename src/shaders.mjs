@@ -39,6 +39,8 @@ layout(location=4) in vec2 aSplatUv;
 uniform mat4 uViewProjection;
 uniform mat4 uView;
 uniform mat4 uLightProjection[3];
+uniform vec3 uMeshOffset;
+uniform vec2 uMeshYaw;
 out vec3 vPosition;
 out vec3 vNormal;
 out vec3 vColor;
@@ -47,16 +49,19 @@ out vec2 vSplatUv;
 out float vViewDepth;
 out vec4 vLight[3];
 void main() {
-  vPosition = aPosition;
-  vNormal = aNormal;
+  float c = uMeshYaw.y, s = uMeshYaw.x;
+  vec3 p = vec3(aPosition.x * c - aPosition.z * s, aPosition.y, aPosition.x * s + aPosition.z * c) + uMeshOffset;
+  vec3 n = vec3(aNormal.x * c - aNormal.z * s, aNormal.y, aNormal.x * s + aNormal.z * c);
+  vPosition = p;
+  vNormal = n;
   vColor = aColor;
   vUv = aUv;
   vSplatUv = aSplatUv;
-  vViewDepth = -(uView * vec4(aPosition, 1.0)).z;
-  vLight[0] = uLightProjection[0] * vec4(aPosition, 1.0);
-  vLight[1] = uLightProjection[1] * vec4(aPosition, 1.0);
-  vLight[2] = uLightProjection[2] * vec4(aPosition, 1.0);
-  gl_Position = uViewProjection * vec4(aPosition, 1.0);
+  vViewDepth = -(uView * vec4(p, 1.0)).z;
+  vLight[0] = uLightProjection[0] * vec4(p, 1.0);
+  vLight[1] = uLightProjection[1] * vec4(p, 1.0);
+  vLight[2] = uLightProjection[2] * vec4(p, 1.0);
+  gl_Position = uViewProjection * vec4(p, 1.0);
 }`;
 
 export const sceneFragment = `#version 300 es
@@ -418,7 +423,13 @@ export const depthVertex = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPosition;
 uniform mat4 uLightProjection;
-void main(){ gl_Position=uLightProjection*vec4(aPosition,1.0); }`;
+uniform vec3 uMeshOffset;
+uniform vec2 uMeshYaw;
+void main(){
+  float c=uMeshYaw.y,s=uMeshYaw.x;
+  vec3 p=vec3(aPosition.x*c-aPosition.z*s,aPosition.y,aPosition.x*s+aPosition.z*c)+uMeshOffset;
+  gl_Position=uLightProjection*vec4(p,1.0);
+}`;
 
 export const depthFragment = `#version 300 es
 precision highp float;
