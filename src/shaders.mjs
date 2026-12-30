@@ -73,6 +73,10 @@ out vec4 fragColor;
 uniform sampler2DArray uShadowMap;
 uniform sampler2D uTexture;
 uniform sampler2D uSplatMap;
+uniform sampler2D uRefractColor;
+uniform sampler2D uRefractDepth;
+uniform vec2 uResolution;
+uniform int uHasRefraction;
 uniform sampler2DArray uDetailAlbedo;
 uniform sampler2DArray uDetailNormal;
 uniform float uDetailAvgLuma[8];
@@ -133,7 +137,7 @@ float shadowVisibility(vec3 n, vec3 geoN) {
     float rotation = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     // Soft penumbra radius grows slightly toward the cascade edge and with distance.
     float cascadeT = cascade == 0 ? vViewDepth / max(uCascadeSplits[0], 0.001) : 1.0;
-    float radius = mix(1.4, 2.6, cascadeT);
+    float radius = mix(1.6, 3.0, cascadeT);
     float visible = 0.0;
     for (int i = 0; i < 16; i++) {
       if (i >= samples) break;
@@ -212,8 +216,8 @@ void main() {
         roughness=w.r*rG+w.g*rD+w.b*rC+w.a*rW;
         float macroA=noise(vPosition.xz*0.075+vec2(3.1,7.7));
         float macroB=noise(vPosition.xz*0.19+vec2(11.3,2.4));
-        albedo*=mix(0.84,1.14,macroA);
-        albedo=mix(albedo,albedo*vec3(1.12,1.04,0.78),w.r*smoothstep(0.55,0.88,macroB)*0.32);
+        albedo*=mix(0.88,1.12,macroA);
+        albedo=mix(albedo,albedo*vec3(1.09,1.03,0.82),w.r*smoothstep(0.55,0.88,macroB)*0.24);
         float baseLuma=dot(base,vec3(0.2126,0.7152,0.0722));
         vec3 chroma=clamp(base/max(baseLuma,0.03),vec3(0.65),vec3(1.45));
         float lightScale=clamp(baseLuma/0.16,0.85,1.18);
@@ -268,21 +272,32 @@ void main() {
       dir=normalize(vec2(-0.36,0.93)); ph=dot(xz,dir)*1.35-t*1.2; g+=dir*cos(ph)*0.12;
       n=normalize(vec3(-g.x*0.42,1.0,-g.y*0.42));
       NdotL=max(dot(n,uSunDirection),0.0);
-      float shore=0.0, depth=0.55;
+      float shore=0.0, depth=0.35;
       if(uHasSplat==1) {
         shore=splat.r;
         depth=clamp(splat.g,0.0,1.0);
       }
-      vec3 shallow=vec3(0.055,0.21,0.24);
-      vec3 deep=vec3(0.008,0.045,0.075);
-      vec3 body=mix(shallow,deep,clamp(depth*0.85+0.12,0.0,1.0));
-      if(uHasSplat==0) body=mix(base*vec3(0.6,0.95,1.05),vec3(0.01,0.05,0.08),0.45);
+      vec3 shallow=vec3(0.045,0.18,0.205);
+      vec3 deep=vec3(0.006,0.036,0.064);
+      vec3 body=mix(shallow,deep,clamp(depth*0.85+0.10,0.0,1.0));
+      if(uHasSplat==0) body=mix(base*vec3(0.5,0.86,1.0),vec3(0.008,0.04,0.07),0.45);
       float fresnel=0.02+0.98*pow(1.0-max(dot(n,eye),0.0),5.0);
       vec3 reflectDir=normalize(reflect(-eye,n));
       reflectDir.y=abs(reflectDir.y)+0.02;
       vec3 reflection=skyBase(normalize(reflectDir),uSunDirection,uSunColor,uFogColor);
       vec3 transmitLight=hemisphere*uAmbientStrength+uSunColor*NdotL*visible*0.55;
       vec3 transmitted=body*transmitLight;
+      if(uHasRefraction==1) {
+        vec2 screenUv=gl_FragCoord.xy/uResolution;
+        float refractStrength=0.012/(1.0+dist*0.12);
+        vec2 refrUv=clamp(screenUv+vec2(g.x,-g.y)*refractStrength,vec2(0.002),vec2(0.998));
+        vec3 refracted=texture(uRefractColor,refrUv).rgb;
+        float refrDepth=texture(uRefractDepth,refrUv).r;
+        if(refrDepth>=0.99999) refracted=mix(refracted,uFogColor,0.55);
+        vec3 absorb=mix(vec3(0.72,0.92,0.94),vec3(0.34,0.61,0.72),clamp(depth,0.0,1.0));
+        float clarity=mix(0.40,0.13,clamp(depth,0.0,1.0));
+        transmitted=mix(transmitted,refracted*absorb,clarity);
+      }
       float refl=clamp(0.06+fresnel*0.9,0.0,0.95);
       color=mix(transmitted,reflection,refl);
       float foamNoise=textureNoise(vPosition*1.25,vec3(0.0,1.0,0.0));
@@ -317,7 +332,8 @@ void main() {
     vec3 fogColor=uFogColor+uSunColor*0.10*pow(max(dot(viewDir,uSunDirection),0.0),3.0);
     float fog=1.0-exp(-pow(dist*uFogDensity*max(0.45,exp(-max(vPosition.y,0.0)*0.006)),1.55));
     color=mix(color,fogColor,clamp(fog,0.0,0.97));
-    fragColor=vec4(uDirect==1?tonemap(color,uExposure):color,uOpacity);
+    float alpha=water?1.0:uOpacity;
+    fragColor=vec4(uDirect==1?tonemap(color,uExposure):color,alpha);
 }`;
 
 export const depthVertex = `#version 300 es
@@ -488,8 +504,8 @@ void main() {
     float luma=dot(color,vec3(0.2126,0.7152,0.0722));
     vec3 tint=mix(vec3(0.965,0.995,1.035),vec3(1.035,1.005,0.965),smoothstep(0.0,1.0,luma));
     color*=tint;
-    color=mix(vec3(luma),color,1.025);
-    color=(color-0.5)*1.03+0.5;
+    color=mix(vec3(luma),color,1.015);
+    color=(color-0.5)*1.025+0.5;
     color=clamp(color,0.0,1.0);
     float dither=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;
     fragColor=vec4(color+dither/255.0,1.0);

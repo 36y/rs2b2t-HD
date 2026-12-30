@@ -6,9 +6,9 @@ An independent, lightweight HD rendering engine for the rs2b2t / rs2b0t / NG cli
 
 This is an early foundation, not a finished client plugin or a claim of feature parity. The included landscape is an original synthetic development fixture, not a game map. No game account, cache, network connection, or client modification is needed for development.
 
-![Original synthetic scene preview from the independent native GLES3 test harness](docs/preview.jpg)
+![Original synthetic scene preview from the offline WebGL 2 sandbox](docs/preview.png)
 
-*Offline shader/fixture preview, not a live in-game screenshot.*
+*Offline sandbox capture of the original synthetic fixture, not a live in-game screenshot.*
 
 ## Quick start
 
@@ -50,11 +50,11 @@ The adapter keeps a dedicated offscreen WebGL 2 canvas per client, extracts terr
 ## What's in this foundation
 
 - Standalone WebGL 2 renderer with a versioned scene contract and TypeScript declarations, no dependency on client internals.
-- Original GLSL ES 3.00 shaders: world-space sky and sun disc, sunlight, cool ambient fill, cascaded texel-stable soft shadow PCF, depth-aware fog, procedural material variation and normal detail, improved water reflections, exposure and tone mapping.
-- HDR post-processing on float render targets when available: threshold bloom, separable blur, depth-based screen-space ambient occlusion, ACES composite and dithering; automatic direct-render fallback elsewhere.
-- Retained mesh buffers with stable IDs/revisions; indexed triangle draws, material batches, per-mesh frustum culling, transparent object ordering, bounded input budgets.
-- Optional RGBA texture payloads and per-vertex UVs, alpha-tested cutouts, optional classic-style backface culling, and a separate retained dynamic-mesh snapshot (`setDynamic`) layered over the static scene.
-- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, texture-to-material mapping, procedural water mapping, camera/coordinate normalization, dynamic animation updates, user toggle and context-loss recovery.
+- Original GLSL ES 3.00 shaders: world-space sky and sun, warm sunlight, ambient sky/ground fill, cascaded texel-stable soft shadow PCF, depth-aware sun-tinted fog, physically-inspired Fresnel specular, foliage translucency and exposure/color grading.
+- Runtime-generated original tileable HD detail textures (grass, dirt, cobblestone, wood, masonry, foliage, metal, water) with albedo, normal and roughness layers; world-space projection and splat-map terrain/water blending for seamless tiles.
+- HDR post-processing on float render targets: threshold bloom, separable blur, depth-based SSAO, FXAA, ACES tone mapping and dithering; screen-space water refraction with shoreline foam/depth masks; automatic direct-render fallback elsewhere.
+- Optional RGBA texture payloads, per-vertex UVs/splat UVs, alpha-tested cutouts, classic-style backface culling, anisotropic filtering/mipmaps, smooth crease-aware model normals, and retained `setDynamic` snapshots over the static scene.
+- Thin rs2b0t/rs2b2t/NG adapter with local scene capture (terrain, walls, decor, scenery, entities), texture atlas conversion, texture-to-material mapping, splat-map generation, 2x supersampling, camera/coordinate normalization, regional environment profiles, dynamic animation updates, toggle and context-loss recovery.
 - Low / medium / high / ultra presets, configurable render scale, host-controlled frame scheduling, suspend/resume, context loss handling and explicit cleanup.
 - Deterministic procedural landscape, desktop/mobile-responsive viewer, orbit camera, controls and basic counters (not calibrated GPU benchmarks).
 - Offline contract and fixture regression tests, optional browser smoke script, and a standalone package manifest.
@@ -69,13 +69,15 @@ The adapter keeps a dedicated offscreen WebGL 2 canvas per client, extracts terr
 | `src/shaders.mjs` | Original GLSL shaders |
 | `src/fixture.mjs` | Original seeded synthetic environment |
 | `src/rs2b0t/` | Client camera mapping, texture atlas builder, scene collector and adapter bridge |
+| `src/detail-textures.mjs` | Original runtime-generated tileable HD albedo/normal/roughness detail textures |
 | `scripts/install-rs2b0t.mjs` | Idempotent installer/patcher for an rs2b0t checkout |
+| `scripts/rs2b0t-visual.mjs` | Fixed-camera real-scene screenshot comparison capture tool |
 | `sandbox/` | Offline renderer lab |
 | `test/` | Small regression checks |
 | `docs/` | Design, integration strategy and handoff |
 | `manifest.json` | Proposed versioned add-on metadata (loader not yet implemented) |
 
-**Continuing the project? Start with [HANDOFF.md](HANDOFF.md).** The thin client adapter is in place; the next work is visual parity and performance hardening (SSAO, cascades, water refraction, material mapping, picking extraction and dirty-chunk updates).
+**Continuing the project? Start with [HANDOFF.md](HANDOFF.md).** The thin client adapter and HD visual pipeline are in place; the next work is picking extraction, dirty-chunk updates, animated source textures, real-GPU benchmarks and further parity polish.
 
 ## Boundaries
 

@@ -21,7 +21,10 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 
 - Terrain (QuickGround/Ground), walls/wall decor, ground decor, ground objects, scenery sprites and dynamic entities (players, NPCs, projectiles, spot anims) extracted from the loaded client scene.
 - Client palette colors (16-bit HSL through `Pix3D.colourTable`) converted to linear RGB; model/texture-face thresholds; original 64×64 Pix8 textures packed into a linear RGBA atlas with transparent-texel cutouts.
-- Texture IDs classified into renderer materials (stone/wood/foliage/metal/water) so textured surfaces keep original albedo but gain bump/roughness/specular response; water overlay textures route to the animated procedural water material.
+- Texture IDs classified into renderer materials (stone/wood/foliage/metal/water) so textured surfaces keep original albedo but gain detail normal/roughness/specular response; water overlay textures route to the animated procedural water material.
+- HD visual pass: original runtime-generated tileable detail textures (grass/dirt/cobble/wood/stone/foliage/metal/water) with albedo/normal/roughness layers; `terrain-splat-*` and `water-splat-*` masks generated per level for seamless terrain blending and shoreline/depth water shading; crease-aware smooth model normals; world-space macro variation; 8x anisotropic filtering/mipmaps; FXAA and composite color grading; 2x supersampling (1024x668) downsampled into the 512x334 game surface.
+- Water pass uses a copied scene color/depth target for screen-space refraction, Fresnel sky reflection, sun glints and shoreline foam; direct-render fallback keeps the simpler sky-reflection path.
+- Regional environment profiles (temperate, desert, swamp, north) adjust sun/fog/ambient colors and exposure from world coordinates.
 - Client camera, yaw/pitch and 512×334 projection mapped to the renderer; coordinate handedness matched to classic orientation (Y and Z flipped; proper rotation, not a mirror).
 - Stable static chunk IDs plus `setDynamic` snapshots; unchanged dynamic entities stay on GPU, changed animation/movement revisions re-upload, removed entities free resources.
 - `ssao` enabled on high/ultra presets with a depth texture from the HDR scene target; the composite applies it before bloom/tonemapping.
@@ -34,10 +37,11 @@ The adapter is validated against a local LostCityRS revision-289 engine/content 
 
 - The classic software scene pass still runs every frame in HD mode as the picking source. Extracting ground/entity picking separately (or skipping classic when no pick is pending) is the main performance follow-up.
 - Static snapshots rebuild on any `world.revision` change (full re-extraction/upload). Dirty-chunk/incremental loc updates and skipping unaffected chunks are next.
-- Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, model normals are flat per face, and animated static `ClientLocAnim` scenery only updates when the world changes.
-- Texture UV mapping approximates classic texture axes with an orthographic projection; visually checked on live scenes but not yet numerically matched to classic pixel sampling.
-- SSAO is a single-pass depth-only composite (no normal buffer), and there is no underwater refraction/reflection-of-scene yet. Water uses the animated procedural material + sky approximation, not depth-based absorption. Cascade splits use a hard transition without blending.
-- Validation used local revision-289 engine/content and SwiftShader; production-server, real-GPU performance, audio and automated input/picking regression are still to be measured.
+- Textures are a static atlas; animated texture frames (e.g. `Client.textureRunAnims`) do not refresh yet. Per-face alpha (`faceAlpha`) is ignored, and animated static `ClientLocAnim` scenery only updates when the world changes.
+- Terrain splat masks classify tiles heuristically from texture IDs and perceptual palette colors, then blur at 128x128; special floors (e.g. painted/patterned tiles) collapse to the nearest grass/dirt/stone/wood category. Model detail is projected in world space rather than true tangent-space UVs; classic texture UV approximation is unchanged.
+- SSAO is single-pass depth-only. Water refraction is a screen-space distortion of the copied opaque scene with heuristic absorption/shore masks (no planar reflection/refraction of full scene geometry, no caustics); cascade splits use a hard transition without blending. Regional environment profiles are coordinate-tested heuristics, not map/area metadata.
+- 2x supersampling increases pixel load 4x; this and the extra HDR/refraction targets raise tracked GPU bytes to roughly 80-110 MiB at high quality on occupied scenes. No real-GPU frame-time benchmark has been run.
+- Validation used local revision-289 engine/content and SwiftShader; production-server, audio and automated input/picking regression are still to be measured.
 
 ## Source audit anchors
 

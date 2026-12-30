@@ -83,10 +83,10 @@ function stampGrass(u, v) {
   const fine = fbm(u, v, 28, 2, 31);
   const dry = noise2(u, v, 6, 6, 41);
   const height = 0.45 * clump + 0.35 * blade + 0.20 * fine;
-  let col = mix3([0.23, 0.32, 0.15], [0.37, 0.46, 0.22], smoothstep(0.28, 0.78, clump));
-  col = mix3(col, [0.47, 0.54, 0.29], clamp01((blade - 0.44) * 2.1) * 0.48);
-  col = mix3(col, [0.48, 0.45, 0.27], smoothstep(0.62, 0.9, dry) * 0.28);
-  if (fine > 0.68) col = mix3(col, [0.16, 0.23, 0.10], (fine - 0.68) * 1.25);
+  let col = mix3([0.24, 0.31, 0.16], [0.38, 0.45, 0.24], smoothstep(0.28, 0.78, clump));
+  col = mix3(col, [0.47, 0.52, 0.31], clamp01((blade - 0.44) * 2.1) * 0.44);
+  col = mix3(col, [0.46, 0.44, 0.28], smoothstep(0.62, 0.9, dry) * 0.24);
+  if (fine > 0.68) col = mix3(col, [0.17, 0.23, 0.12], (fine - 0.68) * 1.2);
   return { col, height, rough: 0.86 + (fine - 0.5) * 0.1 };
 }
 
@@ -170,10 +170,10 @@ function stampFoliage(u, v) {
   const lump = smoothstep(0.0, 0.45, 1 - f1) * 0.7 + smoothstep(0.12, 0.02, f2 - f1) * 0.3;
   const leaf = smoothstep(0.22, 0.04, g1) * (gid > 0.35 ? 1 : 0.4);
   const height = 0.5 * lump + 0.28 * leaf + 0.22 * fine;
-  let col = mix3([0.17, 0.27, 0.13], [0.32, 0.44, 0.21], smoothstep(0.25, 0.8, lump));
-  col = mix3(col, [0.48, 0.59, 0.29], leaf * 0.55);
-  col = mix3(col, [0.58, 0.64, 0.36], smoothstep(0.72, 0.92, fine) * 0.3);
-  col = mix3(col, [0.10, 0.16, 0.08], smoothstep(0.65, 0.92, 1 - fine) * 0.35);
+  let col = mix3([0.19, 0.29, 0.15], [0.35, 0.46, 0.24], smoothstep(0.25, 0.8, lump));
+  col = mix3(col, [0.50, 0.59, 0.32], leaf * 0.55);
+  col = mix3(col, [0.58, 0.63, 0.38], smoothstep(0.72, 0.92, fine) * 0.3);
+  col = mix3(col, [0.12, 0.18, 0.10], smoothstep(0.65, 0.92, 1 - fine) * 0.3);
   return { col, height, rough: 0.9 };
 }
 

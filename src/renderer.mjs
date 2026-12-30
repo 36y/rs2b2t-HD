@@ -129,8 +129,8 @@ function destroyMesh(gl, resource) {
 }
 function destroyPost(gl, post) {
   if(!post)return;
-  for(const key of ['sceneFbo','brightFbo','blurAFbo','blurBFbo'])if(post[key])gl.deleteFramebuffer(post[key]);
-  for(const key of ['sceneColor','brightTex','blurATex','blurBTex','depthTex'])if(post[key])gl.deleteTexture(post[key]);
+  for(const key of ['sceneFbo','brightFbo','blurAFbo','blurBFbo','refractFbo'])if(post[key])gl.deleteFramebuffer(post[key]);
+  for(const key of ['sceneColor','brightTex','blurATex','blurBTex','depthTex','refractColor','refractDepth'])if(post[key])gl.deleteTexture(post[key]);
 }
 function upload(gl, mesh) {
   const vao=gl.createVertexArray(),vertex=gl.createBuffer(),index=gl.createBuffer();
@@ -255,7 +255,7 @@ export class HdRenderer {
     this.lightFrustums=[new Float32Array(24),new Float32Array(24),new Float32Array(24)];
     this.cascadeCount=1;
     this.frustum=new Float32Array(24);
-    this.opaque=[];this.transparent=[];
+    this.opaque=[];this.transparent=[];this.water=[];
     this.post=null;this.hdrSupported=false;
     this.onLost=(event)=>{
       event.preventDefault();
@@ -291,7 +291,7 @@ export class HdRenderer {
       'uAlphaTest','uCascadeCount','uCascadeSplits[0]','uDetailAlbedo','uDetailNormal','uDetailAvgLuma[0]',
       'uCamera','uSunDirection','uSunColor','uFogColor','uFogDensity','uTime','uExposure','uAmbientStrength',
       'uAmbientSkyColor','uAmbientGroundColor','uOpacity','uMaterial','uMaterials','uWater','uShadowKernel','uDirect',
-      'uShadowTexel']);
+      'uShadowTexel','uRefractColor','uRefractDepth','uHasRefraction','uResolution']);
     this.depthProgram=program(gl,depthVertex,depthFragment,['uLightProjection']);
     this.skyProgram=program(gl,skyVertex,skyFragment,[
       'uFogColor','uSunColor','uSunDirection','uCamera','uForward','uRight','uUp','uTanFov','uAspect','uExposure','uDirect']);
@@ -407,6 +407,9 @@ export class HdRenderer {
       next.brightFbo=makeTarget(next.brightTex,null);
       next.blurAFbo=makeTarget(next.blurATex,null);
       next.blurBFbo=makeTarget(next.blurBTex,null);
+      next.refractColor=makeTexture(width,height);
+      next.refractDepth=makeDepthTexture(width,height);
+      next.refractFbo=makeTarget(next.refractColor,next.refractDepth);
       const previous=this.post;
       this.post=next;
       if(previous)destroyPost(gl,previous);
@@ -427,7 +430,7 @@ export class HdRenderer {
     bytes+=this.detailBytes;
     if(this.post){
       const p=this.post;
-      bytes+=p.width*p.height*(8+4)+p.bloomWidth*p.bloomHeight*8*3;
+      bytes+=p.width*p.height*(8+4)*2+p.bloomWidth*p.bloomHeight*8*3;
     }
     this.stats.gpuBytes=bytes;
     this.stats.meshCount=this.resources.size+this.dynamicResources.size;
@@ -668,6 +671,7 @@ export class HdRenderer {
     gl.uniform1i(u.uShadowKernel,useShadows?config.shadowKernel:0);
     gl.uniform1i(u.uDirect,usePost?0:1);
     gl.uniform2f(u.uShadowTexel,1/this.shadow.size,1/this.shadow.size);
+    gl.uniform2f(u.uResolution,this.canvas.width,this.canvas.height);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.shadow.texture);
     gl.uniform1i(u.uShadowMap,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.whiteTexture);
@@ -681,20 +685,29 @@ export class HdRenderer {
     gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.detailNormal.handle);
     gl.uniform1i(u.uDetailNormal,4);
     gl.uniform1fv(u['uDetailAvgLuma[0]'],this.detailAvgLuma);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,usePost?this.post.refractColor:this.whiteTexture);
+    gl.uniform1i(u.uRefractColor,5);
+    gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,usePost?this.post.refractDepth:this.whiteTexture);
+    gl.uniform1i(u.uRefractDepth,6);
+    gl.uniform1i(u.uHasRefraction,0);
     gl.uniform1i(u.uAlphaTest,0);
 
-    this.opaque.length=0;this.transparent.length=0;
+    this.opaque.length=0;this.transparent.length=0;this.water.length=0;
     for(const map of [this.resources,this.dynamicResources]){
       for(const r of map.values()){
         if(!r.count||r.opacity<=0||!inFrustum(r.bounds,this.frustum))continue;
-        if(r.opacity<1){
+        if(usePost && config.water && r.material===5){
+          const c=r.bounds.center,p=camera.position;
+          r.distance=(c[0]-p[0])**2+(c[1]-p[1])**2+(c[2]-p[2])**2;
+          this.water.push(r);
+        } else if(r.opacity<1){
           const c=r.bounds.center,p=camera.position;
           r.distance=(c[0]-p[0])**2+(c[1]-p[1])**2+(c[2]-p[2])**2;
           this.transparent.push(r);
         } else this.opaque.push(r);
       }
     }
-    stats.visibleMeshes=this.opaque.length+this.transparent.length;
+    stats.visibleMeshes=this.opaque.length+this.transparent.length+this.water.length;
     let boundTexture='',boundSplat='',cullState=false;
     const setCull=(on)=>{
       if(on===cullState)return;
@@ -732,6 +745,19 @@ export class HdRenderer {
       gl.enable(gl.BLEND);gl.depthMask(false);
       for(const r of this.transparent)draw(r);
       gl.depthMask(true);gl.disable(gl.BLEND);
+    }
+    if(this.water.length){
+      const p=this.post;
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER,p.sceneFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,p.refractFbo);
+      gl.blitFramebuffer(0,0,this.canvas.width,this.canvas.height,0,0,this.canvas.width,this.canvas.height,
+        gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,p.sceneFbo);
+      gl.uniform1i(u.uHasRefraction,1);
+      this.water.sort((a,b)=>b.distance-a.distance);
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+      for(const r of this.water)draw(r);
+      gl.uniform1i(u.uHasRefraction,0);
     }
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(null);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);
@@ -810,7 +836,7 @@ export class HdRenderer {
     this.mainProgram=this.depthProgram=this.skyProgram=null;
     this.brightProgram=this.blurProgram=this.compositeProgram=null;
     this.hdrSupported=false;
-    this.opaque.length=this.transparent.length=0;
+    this.opaque.length=this.transparent.length=this.water.length=0;
     this.stats.gpuBytes=0;this.stats.meshCount=0;this.stats.shadowMapSize=0;
   }
   destroy(){

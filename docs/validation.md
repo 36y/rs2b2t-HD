@@ -1,44 +1,45 @@
 # Validation record
 
-Validated during foundation development, the first visual pass and the HD-3 client adapter, 2026-12-30. This record distinguishes test types and does not claim production-client or 117HD parity.
+Validated during foundation development, the HD-3 client adapter and the HD-4 visual fidelity milestone, 2026-12-30. This record distinguishes test types and does not claim production-client parity or a measured 117HD comparison score.
 
 ## Offline / repo checks
 
 | Check | Result | Scope |
 |---|---|---|
-| `npm test` | 15 passing tests | Contract bounds (including bloom/SSAO, textures/UVs/cullBack), scene determinism, renderer JS resource lifecycle with a fake GL backend (including dynamic mesh retention), adapter camera orientation/material mapping, unsupported-context error |
-| `npm run check` | Passed | Recursive JavaScript module syntax, including `src/rs2b0t/` |
-| `npm run smoke` | Passed | Playwright headless Chromium/SwiftShader sandbox: retained uploads, low vs high preset, suspend, HDR bloom pipeline, `gl.getError() === 0`, no page errors. Screenshot: `artifacts/sandbox.png` (gitignored). |
-| `python3 scripts/validate-shaders.py` | Passed on HD-2 foundation | Native OpenGL ES 3.2 Mesa 25.0.7; extended to include post shaders; not rerun on this Windows host. |
+| `npm test` | 16 passing tests | Contract bounds (bloom/SSAO/shadow cascades, textures/UVs/splat/cullBack, environment colors), scene determinism, renderer lifecycle + dynamic mesh retention with fake GL, adapter camera orientation/material mapping, deterministic HD detail texture generation, unsupported-context error |
+| `npm run check` | Passed | Recursive JavaScript syntax checks, including `src/rs2b0t/` and `src/detail-textures.mjs` |
+| `npm run smoke` | Passed | Playwright headless Chromium/SwiftShader sandbox: retained uploads, low vs high preset, suspend, HDR bloom/SSAO/water/refraction targets, `gl.getError() === 0`, no page errors. Screenshot: `artifacts/sandbox.png` (gitignored). |
+| `python3 scripts/validate-shaders.py` | Passed on HD-2 foundation | Native OpenGL ES 3.2 Mesa check; script includes post shaders; not rerun on this Windows host. |
 
-## HD-3 local RuneScape client validation
+## HD-4 visual fidelity validation
 
-Setup: local `LostCityRS/Engine-TS` and `Content` branch 289 (sibling checkout, SQLite world), `rs2b0t` client at `1e29d57` patched with `node scripts/install-rs2b0t.mjs`, built with `bun run build:bot` against the local engine key and deployed to the engine's `public/bot`. Test account auto-register via the local engine; character design accepted with a normal mouse click. Teleports used the client's existing `CLIENT_CHEAT` packet; no client networking, automation or simulation code was changed. Browser: Playwright headless Chrome with SwiftShader (software GL), 1280×800 host window, offscreen HD target 512×334.
+Setup: local `LostCityRS/Engine-TS` and `Content` branch 289 (sibling checkout, SQLite world), `rs2b0t` client at `1e29d57` patched with `node scripts/install-rs2b0t.mjs`, built/deployed to the engine's `public/bot`. Test accounts auto-register locally; character design accepted with a normal mouse click. Teleports use the client's existing `CLIENT_CHEAT` packet; no networking, simulation or automation code was changed. Browser: Playwright headless Chrome with SwiftShader, 1280×800 window, HD render target 1024×668 (2x supersampling) box-filtered into the 512×334 game surface.
 
 | Check | Result | Scope |
 |---|---|---|
-| Real scenes | Passed | Six teleports with full scene rebuilds: Lumbridge (3220,3220), Lumbridge swamp (3160,3170), Varrock square (3210,3424), Falador park (3000,3370), Edgeville edge (3110,3510), Draynor village (3100,3250). Each rendered HD geometry with no page errors and no fallback. |
-| Geometry/style parity | Checked visually | Camera orientation, landmark placement, walls, doors, trees, NPC/player placement and backgrounds aligned with the classic low-memory renderer at the same camera (Lumbridge and Varrock compared directly). Classic software screenshots use flat ground averages because `World.lowMem` is true; HD samples the original textures. |
-| Static/dynamic extraction | Passed | Lumbridge: 94 static meshes, 14–17 dynamic meshes, ~141k triangles, 46–47 draw calls, 61–72 shadow draws, 83.9 MiB tracked GPU bytes. Across scenes: 74–96 static meshes, 1–17 dynamic meshes, ~78k–329k triangles, 29–48 draw calls, 23–61 shadow draws, 61.7–91.5 MiB tracked. NPC/player motion/animation updated between frames. |
-| Materials / water / SSAO / cascades | Passed | Material-classified textured chunks and procedural water material (procedural water mesh count exercised; e.g. 11 water meshes near Lumbridge) rendered without page errors; SSAO active on high preset with depth texture; two-layer cascaded shadow maps rendered in every scene with no visible seams or halos in captured views. |
-| Toggle | Passed | `window.__hdClient.disable()` released renderer/context (`gpuBytes` 0) and showed the classic frame; `enable()` recreated renderer and resumed HD. Bottom-left button showed on/off state. |
-| Context loss / restore | Passed | `WEBGL_lose_context.loseContext()` → status `lost` (classic visible); `restoreContext()` → status `ready`, frame counter advanced, `failed: false`. |
-| Two simultaneous clients | Passed | Two pages logged in and rendered concurrently; both frame counters advanced, independent tracked GPU ~84.0 MB and ~83.9 MB, no failures. |
-| Screenshots / artifacts | Recorded locally | `artifacts/validate-*.png`, `artifacts/scene-*.png`, `artifacts/v-hd.png`, `artifacts/v-classic.png` (gitignored; no game assets committed). |
+| Real scenes | Passed | Six+ teleports with full rebuilds: Lumbridge courtyard (3220,3220), Lumbridge swamp (3160,3170), Varrock square (3210,3424), Falador park (3000,3370), Edgeville (3110,3510), Draynor (3100,3250), Al Kharid (3290,3170). No page errors or fallback. |
+| Fixed-camera comparisons | Recorded | Repeatable fixed-camera capture tool `scripts/rs2b0t-visual.mjs` (cinema camera locked per stop). Baseline `artifacts/visual-baseline/` vs pass snapshots `artifacts/visual-pass1..5/` and final `artifacts/visual-final/` (gitignored) inspected iteratively for saturation, seams, over-brightness, shadow/water/foliage artifacts. |
+| Materials / terrain blending | Passed | Splat-mapped terrain blends grass/dirt/cobble/wood with world-space detail normal maps and macro variation; Varrock/Lumbridge/Falador paths no longer show tile-grid seams. Model materials add stone/wood/foliage/metal detail normals and smooth crease-aware normals; original source textures/colors remain the base. |
+| Water / sky / lighting | Passed | Animated detail-normal water with Fresnel sky reflection, sun glint, screen-space refraction (scene color/depth copy), shoreline foam/depth masks and regional fog/sun grading rendered in Lumbridge river, Varrock fountain and Al Kharid fountain views. |
+| Environment profiles | Passed | Temperate selected at Lumbridge/Varrock/Falador; swamp at Draynor; north at Edgeville; desert at Al Kharid (verified via `stats.environment`). |
+| Static/dynamic extraction | Passed | Latest validation run (1024×668 internal): Lumbridge 48 draws / 61 shadow draws / 144k tris / 94 static + 18 dynamic meshes / 102.5 MiB tracked; Varrock 49 / 52 / 211k / 96+10 / 102.1 MiB; Falador 38 / 50 / 118k / 91+3 / 90.7 MiB; Edgeville 38 / 55 / 79k / 78+16 / 80.4 MiB; Draynor 35 / 51 / 329k / 82+10 / 110.2 MiB; Al Kharid 40 draws / 191k tris / 72+13 / 94.7 MiB. NPC/player motion/animation updates between frames. |
+| Toggle | Passed | `window.__hdClient.disable()` destroyed renderer/context (`gpuBytes` 0) and showed classic; `enable()` recreated renderer and resumed HD. |
+| Context loss / restore | Passed | `WEBGL_lose_context.loseContext()` → status `lost` (classic visible); `restoreContext()` → `ready`, frame advanced, `failed: false`. |
+| Two simultaneous clients | Passed | Dedicated two-page run: both frame counters advanced, independent tracked GPU ~102.6 / 102.5 MiB, no failures/errors. A single combined six-scene+context-loss+second-client SwiftShader run timed out during second-page boot, while the dedicated two-client run passed. |
 
 Not executed / limitations:
 
-- No production `rs2b2t` server login, real hardware GPU benchmark, multi-process browser memory measurement, audio test or automated input/picking regression suite. SwiftShader frame times (~240 ms/frame in this environment) are correctness-only and must not be treated as performance.
+- No production-server login, real hardware GPU benchmark, full process/GPU memory measurement, audio test or automated input/picking regression suite. SwiftShader frame times (~1 s/frame at 1024×668 in this environment) are correctness-only and must not be treated as performance.
 - The classic software scene pass still runs in HD mode for picking; performance work is pending.
-- Textures are a static atlas (animated texture frames not refreshed yet); `faceAlpha`/per-face transparency is not rendered; model normals are flat; static `ClientLocAnim` models do not animate independently between world revisions.
-- Texture UVs use an orthographic projection of the client texture axes; visually aligned but not pixel-verified.
-- SSAO is depth-only in the HDR composite; cascades use a hard transition (no blend); no underwater refraction or reflection-of-scene yet. No real-GPU frame-time measurement.
+- Source texture frames are a static atlas (animated texture frames not refreshed); `faceAlpha`/per-face transparency is not rendered; static `ClientLocAnim` models do not animate independently between world revisions.
+- Terrain splat categories are heuristic (texture-id/color) at 128×128 and collapse special floors to grass/dirt/stone/wood. Water refraction is screen-space heuristic; no planar reflection, caustics, MSAA, cascade blending or day/night. Environment selection is coordinate-based.
+- 2x supersampling and extra HDR/refraction targets raise client tracked memory (~80–110 MiB on occupied scenes at high preset).
 
-## HD-2 foundation / first visual pass (historical)
+## HD-2 / HD-3 history
 
-- `npm test` (11 tests then) and `npm run check` passed.
-- Native GLES3 Mesa shader validation passed for scene, depth and sky shaders (post shaders added to the script later).
-- Manual Chrome headless captures verified default view, sun-facing sky with bloom and forced direct-render fallback (`EXT_color_buffer_float` stubbed null); all had `glError 0`, fallback tracked 21.3 MB vs 32.1 MB post targets at 954×629.
+- `npm test` (11 then 13 then 15 tests) and `npm run check` passed at earlier milestones.
+- Native GLES3 Mesa shader validation passed for scene/depth/sky and was extended to post shaders.
+- Manual Chrome captures verified default, sun-facing bloom, direct-render fallback (`EXT_color_buffer_float` stubbed null), six real scenes, toggle, context loss/restore and two simultaneous clients.
 - Fixture stayed deterministic: 63,278 triangles, 103,329 vertices, 7 material batches.
 
-Run `npm test` and `npm run check` after changes. Browser sandbox smoke requires Playwright installed separately and Chromium; client validation requires the local engine/content/client setup described above. For device performance tests use hardware acceleration, not SwiftShader, and record device/driver, scene, canvas resolution, quality profile, FPS, CPU submission time, GPU timer if available, and memory. Report tracked bytes separately from full process/GPU memory.
+Run `npm test` and `npm run check` after changes. Sandbox browser smoke requires Playwright/Chromium; client visual validation requires the local engine/content/client setup above (`npm run visual` after deploying the patched client). For device performance tests use hardware acceleration, not SwiftShader, and record device/driver, scene, canvas resolution, quality profile, FPS, CPU submission time, GPU timer if available, and memory. Report tracked bytes separately from full process/GPU memory.
