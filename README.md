@@ -84,3 +84,19 @@ The adapter keeps a dedicated native-resolution WebGL 2 world canvas and transpa
 The client owns networking, decoded cache data, scene construction, animation, input, interface composition and simulation. The HD engine only consumes geometry and camera state. BlackBox headless mode must never import or initialize graphics. Classic rendering remains the supported fallback (client-side adapter work remains outstanding).
 
 See [architecture](docs/architecture.md), [integration](docs/rs2b0t-integration.md), [validation](docs/validation.md), and [provenance](docs/provenance.md).
+
+## Deploying into an existing NG client
+
+The playable client is the existing rs2b0t-ng checkout; rs2b2t-HD remains the standalone development repository. Confirm the NG path, then run:
+
+```powershell
+node scripts/deploy-ng.mjs "C:\path\to\rs2b0t-ng"
+```
+
+The tool validates the checkout, backs up `src/client/shell/Client.ts`, `src/client/dash3d/World.ts`, any existing `src/hd/` and `out/` to a sibling `<ng>-hd-backups/<timestamp>/` directory, installs the HD adapter, and rebuilds the checkout using its existing target (`proxy` for NG). It does not touch accounts, settings, plugins, automation or server configuration. If install or build fails, the original files are restored automatically. To roll back a successful deployment:
+
+```powershell
+node scripts/deploy-ng.mjs "C:\path\to\rs2b0t-ng" --rollback "C:\path\to\rs2b0t-ng-hd-backups\<timestamp>"
+```
+
+Inside NG, use **HD: on/off (F8)** for classic fallback and **HD settings** for quality, resolution scale, enhanced model geometry and diagnostics. Settings persist in localStorage per browser profile; each client instance owns an independent renderer and can be toggled separately.

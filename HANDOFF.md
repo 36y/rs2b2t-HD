@@ -27,6 +27,9 @@ Start with the HD-2 foundation in this repository. The final goal is an original
 
 - **HD-9 rendering batch**: in-client HD settings panel (HD toggle, quality, resolution scale, enhanced model geometry, diagnostics) with event isolation; object-keyed RLHD light templates (2,126 templates / 1,546 names) emitted from live named locs and merged with coordinate lights; bounded static model Phong refinement (+60k-face budget, max 100-face models); lazy refraction render targets; high-quality interface upscaling; seasonal environment filtering and static/scene correctness fixes. NG deployment is handled through explicit backup/rollback installer targeting the confirmed existing `rs2b0t-ng` client only.
 
+- **Existing NG client deployment**: confirmed target `C:\Users\TFH\Documents\rs2b2tdev\rs2b0t-ng` (package `rs2b0t`, target `proxy`); deployed HD-9 through `scripts/deploy-ng.mjs` with full source/out backup under `C:\Users\TFH\Documents\rs2b2tdev\rs2b0t-ng-hd-backups\`. NG modifications are limited to `src/hd/`, the two installer hooks in `Client.ts`/`World.ts`, and rebuilt `out/`. Rollback is one command; accounts/settings/plugins/automation untouched. No separate playable client or launcher was created.
+- **Local integration validation**: login, HD activation (32 layers), settings panel, F8 classic/HD toggle, click-to-walk movement, camera rotation, inventory/equipment tab switching and zero page errors verified against the local dev engine with the same HD build. Combat was not fully automated because the local dev server had no reachable target in the test scene; needs a manual NG/live check.
+
 ## Do first
 
 1. Run `npm test` and `npm run check`. No dependency installation is necessary for these.
