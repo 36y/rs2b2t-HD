@@ -57,6 +57,7 @@ const QUALITY_CONFIGS = {
 const DEFAULT_SCALE = { low: 0.65, medium: 0.85, high: 1, ultra: 1, multiclient: 0.75 };
 const QUALITY_ALIASES = { multclient: 'multiclient', multi: 'multiclient' };
 const QUALITY_LEVELS = Object.freeze(['low', 'medium', 'high', 'ultra', 'multiclient']);
+const REFINEMENT_BY_QUALITY = Object.freeze({ low: false, medium: false, high: true, ultra: true, multiclient: false });
 
 const ENVIRONMENTS = {
   temperate: {
@@ -126,7 +127,7 @@ function injectStyle() {
 }
 
 function loadSettings() {
-  const defaults = { quality: 'high', resolutionScale: 1, overrides: {} };
+  const defaults = { quality: 'high', resolutionScale: 1, modelRefinement: null, overrides: {} };
   let raw = null;
   try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch {}
   const search = new URLSearchParams(location.search);
@@ -139,7 +140,8 @@ function loadSettings() {
   }
   scale = Math.max(0.25, Math.min(2, scale));
   const overrides = raw && typeof raw.overrides === 'object' && raw.overrides ? raw.overrides : {};
-  return { quality: q, resolutionScale: scale, overrides };
+  const modelRefinement = typeof raw?.modelRefinement === 'boolean' ? raw.modelRefinement : defaults.modelRefinement;
+  return { quality: q, resolutionScale: scale, modelRefinement, overrides };
 }
 
 function createAdapter(client) {
@@ -199,6 +201,8 @@ function createAdapter(client) {
     environmentProfile: null,
     environmentArea: null,
     environmentKey: '',
+    locTypeClass: null,
+    locNameCache: new Map(),
   };
 
   if (!state.library) {
@@ -415,7 +419,11 @@ function createAdapter(client) {
   }
   function configure(options = {}) {
     if (typeof options !== 'object' || !options) throw new TypeError('configure expects an object');
-    const { quality, resolutionScale, ...overrides } = options;
+    const { quality, resolutionScale, modelRefinement, ...overrides } = options;
+    if (modelRefinement !== undefined && modelRefinement !== null && typeof modelRefinement !== 'boolean') {
+      throw new TypeError('modelRefinement must be a boolean or null');
+    }
+    if (modelRefinement !== undefined) state.settings.modelRefinement = modelRefinement;
     if (quality !== undefined) {
       const q = normalizeQuality(quality);
       if (!q) throw new RangeError(`quality must be one of: ${QUALITY_LEVELS.join(', ')}`);
@@ -448,6 +456,8 @@ function createAdapter(client) {
       enabled: state.enabled,
       quality: state.settings.quality,
       resolutionScale: state.settings.resolutionScale,
+      modelRefinement: state.settings.modelRefinement,
+      effectiveModelRefinement: state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false,
       renderer: r ? { ...r.config } : buildRendererOptions(),
       resolution: { width: state.stats.width, height: state.stats.height, pixelRatio: state.stats.pixelRatio },
       assetLibrary: { status: state.assetStatus, layers: state.assetLayers },
@@ -455,7 +465,22 @@ function createAdapter(client) {
     };
   }
 
-  function afterWorldRender(world, areaGame, maxLevel, pix3d) {
+  function resolveLocName(id) {
+    if (!state.locTypeClass) return null;
+    let name = state.locNameCache.get(id);
+    if (name === undefined) {
+      try { name = state.locTypeClass.list(id)?.name ?? null; } catch { name = null; }
+      state.locNameCache.set(id, name);
+    }
+    return name;
+  }
+
+  function afterWorldRender(world, areaGame, maxLevel, pix3d, locTypeClass) {
+    if (locTypeClass && state.locTypeClass !== locTypeClass) {
+      state.locTypeClass = locTypeClass;
+      state.locNameCache = new Map();
+      state.staticDirty = true;
+    }
     mountUi();
     if (!state.enabled || state.failed || !world || !areaGame || !pix3d) return;
     try {
@@ -489,7 +514,7 @@ function createAdapter(client) {
       const revision = world.revision ?? 0;
       if (state.staticDirty || state.lastWorld !== world || state.lastRevision !== revision || state.lastLevel !== maxLevel) {
         const t0 = performance.now();
-        const scene = buildStaticScene(world, pix3d, maxLevel, revision, state.atlas);
+        const scene = buildStaticScene(world, pix3d, maxLevel, revision, state.atlas, { locName: state.locTypeClass ? resolveLocName : null });
         state.renderer.setScene(scene);
         state.stats.staticMs = performance.now() - t0;
         state.stats.staticMeshes = scene.meshes.length;
@@ -499,7 +524,9 @@ function createAdapter(client) {
         state.staticDirty = false;
       }
       const t1 = performance.now();
-      const dynamic = buildDynamicMeshes(world, pix3d, state.atlas, state.dynamicCache);
+      const refineModels = state.settings.modelRefinement ?? REFINEMENT_BY_QUALITY[state.settings.quality] ?? false;
+      if (state.stats.modelRefinement !== refineModels) state.stats.modelRefinement = refineModels;
+      const dynamic = buildDynamicMeshes(world, pix3d, state.atlas, state.dynamicCache, { refineGeometry: refineModels });
       state.renderer.setDynamic(dynamic);
       state.stats.dynamicMs = performance.now() - t1;
       // Keep a clean classic frame so UI overlays drawn into areaGame can be isolated.

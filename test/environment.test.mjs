@@ -43,7 +43,7 @@ test('environment profiles translate to renderer lighting without raw strength b
 test('all sky presets and summary counts are imported', () => {
   const summary = environmentLibrarySummary();
   assert.equal(summary.environments, 225);
-  assert.equal(summary.mappedAreas, 123);
+  assert.equal(summary.mappedAreas, 119);
   assert.equal(summary.skies, 9);
   assert.equal(summary.waterTypes, 5);
   const sky = skyPreset('GIELINOR');
@@ -52,3 +52,4 @@ test('all sky presets and summary counts are imported', () => {
   assert.ok(skyPreset('NIGHT'));
   assert.equal(skyPreset('missing'), null);
 });
+

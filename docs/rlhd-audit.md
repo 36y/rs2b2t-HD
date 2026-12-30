@@ -49,7 +49,7 @@ Excluded non-redistributable counts: jagex-fan-content=31, permission-required=1
 - **Water types**: directly adaptable. Selected water definitions are converted to linear shader colours
   and drive Fresnel, specular, normal strength, opacity and duration per regional theme.
 - **Environments**: world-coordinate AABBs are compatible for unchanged map regions. The importer converts
-  all 225 area profiles and 123 area boxes for coordinate/plane lookup; profiles
+  all 225 area profiles and 119 area boxes for coordinate/plane lookup; profiles
   without boxes are retained as metadata for later semantic/manual mapping. Lighting values are normalized to
   the renderer's ambient/directional model rather than copied with unknown exposure/strength units.
 - **Model overrides / lights / gamevals**: modern OSRS numeric IDs are never treated as revision-289 IDs.
@@ -74,7 +74,7 @@ Excluded non-redistributable counts: jagex-fan-content=31, permission-required=1
 | Regional themes | 4 |
 | Converted water types | 5 |
 | Converted environment profiles | 225 |
-| Coordinate-mapped environment areas | 123 |
+| Coordinate-mapped environment areas | 119 |
 | Converted sky presets | 9 |
 | Semantic RLHD material names | 409 |
 | Indexed NPC model overrides | 1229 |

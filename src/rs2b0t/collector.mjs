@@ -244,6 +244,7 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
     accum[v*3] /= l; accum[v*3+1] /= l; accum[v*3+2] /= l;
   }
   const flatNormals = !!options?.flatNormals;
+  const refineGeometry = !!options?.refineGeometry && faces <= 6000;
   const smoothLo = options?.smoothLo ?? 0.58, smoothHi = options?.smoothHi ?? 0.8;
   const cornerNormal = (vertex, f) => {
     const fnx = faceNormals[f*3], fny = faceNormals[f*3+1], fnz = faceNormals[f*3+2];
@@ -292,7 +293,7 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
           uvC = atlasUv(clamp01(pc[0]), clamp01(pc[1]), texId);
         }
       }
-      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC, refineGeometry && !flatNormals);
     } else {
       let colA, colB, colC;
       if (type === 1) {
@@ -309,17 +310,54 @@ function addModel(store, m, place, chunk, ctx, allowInferred = true, options = n
       const inferred = options?.forcedMaterial
         ?? (allowInferred ? inferStaticMaterial(avg) : (options?.dynamicInfer ? inferDynamicMaterial(avg) : 'plain'));
       const builder = store.get(chunk, inferred, false);
-      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null);
+      addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, null, null, null, refineGeometry && !flatNormals);
     }
   }
 }
 
-function addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC) {
+function addFaceVertices(builder, world, ia, ib, ic, na, nb, nc, colA, colB, colC, uvA, uvB, uvC, refine = false) {
   const a = ia * 3, b = ib * 3, c = ic * 3;
-  const va = builder.vertex(world[a], world[a + 1], world[a + 2], na[0], na[1], na[2], colA, uvA?.[0], uvA?.[1]);
-  const vb = builder.vertex(world[b], world[b + 1], world[b + 2], nb[0], nb[1], nb[2], colB, uvB?.[0], uvB?.[1]);
-  const vc = builder.vertex(world[c], world[c + 1], world[c + 2], nc[0], nc[1], nc[2], colC, uvC?.[0], uvC?.[1]);
-  builder.i.push(va, vb, vc);
+  const pA = [world[a], world[a + 1], world[a + 2]];
+  const pB = [world[b], world[b + 1], world[b + 2]];
+  const pC = [world[c], world[c + 1], world[c + 2]];
+  if (!refine) {
+    const va = builder.vertex(pA[0], pA[1], pA[2], na[0], na[1], na[2], colA, uvA?.[0], uvA?.[1]);
+    const vb = builder.vertex(pB[0], pB[1], pB[2], nb[0], nb[1], nb[2], colB, uvB?.[0], uvB?.[1]);
+    const vc = builder.vertex(pC[0], pC[1], pC[2], nc[0], nc[1], nc[2], colC, uvC?.[0], uvC?.[1]);
+    builder.i.push(va, vb, vc);
+    return;
+  }
+  const phongMid = (p0, p1, n0, n1) => {
+    const m = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5];
+    const d0 = (m[0] - p0[0]) * n0[0] + (m[1] - p0[1]) * n0[1] + (m[2] - p0[2]) * n0[2];
+    const d1 = (m[0] - p1[0]) * n1[0] + (m[1] - p1[1]) * n1[1] + (m[2] - p1[2]) * n1[2];
+    return [
+      m[0] - 0.5 * (d0 * n0[0] + d1 * n1[0]),
+      m[1] - 0.5 * (d0 * n0[1] + d1 * n1[1]),
+      m[2] - 0.5 * (d0 * n0[2] + d1 * n1[2]),
+    ];
+  };
+  const midColor = (x, y) => [(x[0] + y[0]) * 0.5, (x[1] + y[1]) * 0.5, (x[2] + y[2]) * 0.5];
+  const midNormal = (x, y) => {
+    const nx = x[0] + y[0], ny = x[1] + y[1], nz = x[2] + y[2];
+    const l = Math.hypot(nx, ny, nz) || 1;
+    return [nx / l, ny / l, nz / l];
+  };
+  const midUv = (x, y) => x && y ? [(x[0] + y[0]) * 0.5, (x[1] + y[1]) * 0.5] : null;
+  const ab = phongMid(pA, pB, na, nb), bc = phongMid(pB, pC, nb, nc), ca = phongMid(pC, pA, nc, na);
+  const nAB = midNormal(na, nb), nBC = midNormal(nb, nc), nCA = midNormal(nc, na);
+  const cAB = midColor(colA, colB), cBC = midColor(colB, colC), cCA = midColor(colC, colA);
+  const uvAB = midUv(uvA, uvB), uvBC = midUv(uvB, uvC), uvCA = midUv(uvC, uvA);
+  const addTri = (p0, n0, c0, uv0, p1, n1, c1, uv1, p2, n2, c2, uv2) => {
+    const v0 = builder.vertex(p0[0], p0[1], p0[2], n0[0], n0[1], n0[2], c0, uv0?.[0], uv0?.[1]);
+    const v1 = builder.vertex(p1[0], p1[1], p1[2], n1[0], n1[1], n1[2], c1, uv1?.[0], uv1?.[1]);
+    const v2 = builder.vertex(p2[0], p2[1], p2[2], n2[0], n2[1], n2[2], c2, uv2?.[0], uv2?.[1]);
+    builder.i.push(v0, v1, v2);
+  };
+  addTri(pA, na, colA, uvA, ab, nAB, cAB, uvAB, ca, nCA, cCA, uvCA);
+  addTri(ab, nAB, cAB, uvAB, pB, nb, colB, uvB, bc, nBC, cBC, uvBC);
+  addTri(ca, nCA, cCA, uvCA, bc, nBC, cBC, uvBC, pC, nc, colC, uvC);
+  addTri(ab, nAB, cAB, uvAB, bc, nBC, cBC, uvBC, ca, nCA, cCA, uvCA);
 }
 
 function heightNormal(world, level, x, z) {
@@ -592,6 +630,7 @@ function buildSplatMaps(world, pix3d, levels, maxX, maxZ) {
 function addDecor(store, decor, chunk, ctx) {
   const source = decor.model;
   if (!source) return;
+  const options = ctx.locOverride ? ctx.locOverride(decor.typecode) : null;
   const angle = decor.angle | 0;
   const wshape = decor.wshape | 0;
   if ((wshape & 0x300) !== 0) {
@@ -600,23 +639,39 @@ function addDecor(store, decor, chunk, ctx) {
       addModelSource(store, source, {
         x: decor.x + DECORXOF[a], y: decor.y, z: decor.z + DECORZOF[a],
         yaw: (a * 512 + 256) & 0x7ff,
-      }, chunk, ctx);
+      }, chunk, ctx, true, options);
     }
     if ((wshape & 0x200) !== 0) {
       const a = angle & 3;
       addModelSource(store, source, {
         x: decor.x + DECORXOF2[a], y: decor.y, z: decor.z + DECORZOF2[a],
         yaw: (a * 512 + 1280) & 0x7ff,
-      }, chunk, ctx);
+      }, chunk, ctx, true, options);
     }
   } else {
-    addModelSource(store, source, { x: decor.x, y: decor.y, z: decor.z, yaw: angle }, chunk, ctx);
+    addModelSource(store, source, { x: decor.x, y: decor.y, z: decor.z, yaw: angle }, chunk, ctx, true, options);
   }
 }
 
-export function buildStaticScene(world, pix3d, maxLevel, revision, atlas) {
+export function buildStaticScene(world, pix3d, maxLevel, revision, atlas, options = {}) {
   const store = createStore(revision, 's');
   const ctx = { pix3d, atlas, sinTable: pix3d.sinTable, cosTable: pix3d.cosTable };
+  if (options.locName) {
+    const cache = new Map();
+    ctx.locOverride = (typecode) => {
+      const id = (typecode >>> 14) & 0xffff;
+      if (!id) return null;
+      if (cache.has(id)) return cache.get(id);
+      const name = options.locName(id);
+      const hit = name ? resolveModelOverride(name, { kind: 'object' }) : null;
+      const result = hit ? {
+        forcedMaterial: hit.material ?? null,
+        flatNormals: !!hit.flatNormals,
+      } : null;
+      cache.set(id, result);
+      return result;
+    };
+  }
   const dynamicSet = new Set();
   const dynamic = world.dynamicSprites ?? [];
   for (let i = 0; i < (world.dynamicCount | 0); i++) if (dynamic[i]) dynamicSet.add(dynamic[i]);
@@ -639,13 +694,14 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas) {
 
         const wall = tile.wall;
         if (wall) {
-          addModelSource(store, wall.model1, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx);
-          addModelSource(store, wall.model2, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx);
+          const wallOptions = ctx.locOverride ? ctx.locOverride(wall.typecode) : null;
+          addModelSource(store, wall.model1, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
+          addModelSource(store, wall.model2, { x: wall.x, y: wall.y, z: wall.z, yaw: 0 }, chunk, ctx, true, wallOptions);
         }
         if (tile.decor) addDecor(store, tile.decor, chunk, ctx);
         if (tile.groundDecor) {
           const gd = tile.groundDecor;
-          addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx);
+          addModelSource(store, gd.model, { x: gd.x, y: gd.y, z: gd.z, yaw: 0 }, chunk, ctx, true, ctx.locOverride ? ctx.locOverride(gd.typecode) : null);
         }
         if (tile.groundObject) {
           const go = tile.groundObject;
@@ -659,7 +715,7 @@ export function buildStaticScene(world, pix3d, maxLevel, revision, atlas) {
           for (let i = 0; i < (tile.spriteCount | 0); i++) {
             const sprite = sprites[i];
             if (!sprite || dynamicSet.has(sprite)) continue;
-            addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx);
+            addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, chunk, ctx, true, ctx.locOverride ? ctx.locOverride(sprite.typecode) : null);
           }
         }
       }
@@ -676,7 +732,7 @@ export function createDynamicCache() {
   return { ids: new WeakMap(), nextId: 1, entries: new Map() };
 }
 
-function dynamicSignature(sprite) {
+function dynamicSignature(sprite, refineGeometry = false) {
   const m = sprite.model ?? {};
   const parts = [
     sprite.x | 0, sprite.y | 0, sprite.z | 0, sprite.yaw | 0,
@@ -693,10 +749,12 @@ function dynamicSignature(sprite) {
   if (m.locModel) parts.push('lm' + (m.locStopCycle | 0));
   if (m.type?.id !== undefined) parts.push('t' + m.type.id);
   if (m.spotanim?.id !== undefined) parts.push('s' + m.spotanim.id);
+  parts.push(refineGeometry ? 'r1' : 'r0');
   return parts.join(';');
 }
 
-export function buildDynamicMeshes(world, pix3d, atlas, cache) {
+export function buildDynamicMeshes(world, pix3d, atlas, cache, options = {}) {
+  const refineGeometry = !!options.refineGeometry;
   const ctx = { pix3d, atlas, sinTable: pix3d.sinTable, cosTable: pix3d.cosTable };
   const dynamic = world.dynamicSprites ?? [];
   const count = world.dynamicCount | 0;
@@ -709,19 +767,20 @@ export function buildDynamicMeshes(world, pix3d, atlas, cache) {
     if (!id) { id = cache.nextId++; cache.ids.set(sprite.model, id); }
     const key = `d${id}`;
     active.add(key);
-    const sig = dynamicSignature(sprite);
+    const sig = dynamicSignature(sprite, refineGeometry);
     let entry = cache.entries.get(key);
     if (!entry || entry.sig !== sig) {
       const revision = (entry?.revision ?? 0) + 1;
       const store = createStore(revision, key);
       const override = resolveModelOverride(sprite.type?.name, { kind: 'npc' });
-      const options = {
+      const modelOptions = {
         dynamicInfer: true,
         forcedMaterial: override?.material ?? null,
         flatNormals: !!override?.flatNormals,
         smoothLo: 0.25, smoothHi: 0.5,
+        refineGeometry,
       };
-      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false, options);
+      addModelSource(store, sprite.model, { x: sprite.x, y: sprite.y, z: sprite.z, yaw: sprite.yaw }, '', ctx, false, modelOptions);
       entry = { sig, revision, meshes: store.meshes() };
       cache.entries.set(key, entry);
     }

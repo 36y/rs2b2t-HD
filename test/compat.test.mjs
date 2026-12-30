@@ -54,3 +54,14 @@ test('semantic material mapping and NPC override resolution use names, never num
   assert.ok(summary.semanticMaterials > 400);
   assert.ok(summary.npcOverrideNames >= 1000);
 });
+
+test('object override lookup uses normalized and compact names conservatively', () => {
+  const bank = resolveModelOverride('Bank booth', { kind: 'object' });
+  assert.equal(bank?.material, 'wood');
+  assert.equal(bank?.source, 'rlhd-name');
+  const fountain = resolveModelOverride('Fountain', { kind: 'object' });
+  assert.equal(fountain?.material, 'stone');
+  assert.equal(resolveModelOverride('definitely not an object name', { kind: 'object' }), null);
+  const manual = resolveModelOverride('Fountain', { kind: 'object', manual: { 'object:fountain': { material: 'marble', confidence: 1 } } });
+  assert.equal(manual?.source, 'manual');
+});

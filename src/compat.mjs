@@ -1,4 +1,5 @@
 ﻿import { RLHD_COMPAT } from './compat-assets.mjs';
+import { RLHD_COMPAT_OBJECTS } from './compat-objects.mjs';
 import { MANUAL_MODEL_OVERRIDES } from './compat-manual.mjs';
 
 const MATERIAL_PATTERNS = [
@@ -19,6 +20,10 @@ export function normalizeName(name) {
   return String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
+export function compactName(name) {
+  return normalizeName(name).replace(/_/g, '');
+}
+
 export function nameTokens(name) {
   return normalizeName(name).split('_').filter(Boolean);
 }
@@ -27,6 +32,7 @@ export function nameSimilarity(a, b) {
   const na = normalizeName(a), nb = normalizeName(b);
   if (!na || !nb) return 0;
   if (na === nb) return 1;
+  if (compactName(a) === compactName(b)) return 0.98;
   const ta = new Set(nameTokens(a)), tb = new Set(nameTokens(b));
   let shared = 0;
   for (const t of ta) if (tb.has(t)) shared++;
@@ -123,12 +129,36 @@ export function matchCompatibility(query, candidates, { threshold = 0.72, limit 
   return matches.slice(0, limit);
 }
 
+const OBJECT_COMPACT_INDEX = new Map();
+for (const [key, value] of Object.entries(RLHD_COMPAT_OBJECTS)) {
+  const compact = key.replace(/_/g, '');
+  if (!OBJECT_COMPACT_INDEX.has(compact)) OBJECT_COMPACT_INDEX.set(compact, { key, value });
+}
+
 export function resolveModelOverride(name, { kind = 'npc', manual = MANUAL_MODEL_OVERRIDES, threshold = 0.72 } = {}) {
   const norm = normalizeName(name);
   if (!norm) return null;
+  const manualHit = manual[`${kind}:${norm}`] ?? manual[`${kind}:${compactName(name)}`] ?? manual[norm];
+  if (manualHit) return { ...manualHit, source: 'manual', confidence: manualHit.confidence ?? 1, name: norm };
+  if (kind === 'object') {
+    let entry = RLHD_COMPAT_OBJECTS[norm];
+    let matchedName = norm;
+    if (!entry) {
+      const compact = OBJECT_COMPACT_INDEX.get(compactName(name));
+      if (compact) { entry = compact.value; matchedName = compact.key; }
+    }
+    if (entry) {
+      const flags = entry[1] | 0;
+      return {
+        source: 'rlhd-name', confidence: 1, name: matchedName,
+        material: entry[0] ?? null,
+        flatNormals: (flags & 2) !== 0,
+        hideVanillaShadows: (flags & 1) !== 0,
+      };
+    }
+    return null;
+  }
   if (kind === 'npc') {
-    const manualHit = manual[`npc:${norm}`] ?? manual[norm];
-    if (manualHit) return { ...manualHit, source: 'manual', confidence: manualHit.confidence ?? 1, name: norm };
     const generated = RLHD_COMPAT.npcOverrides[norm];
     if (generated) return { ...generated, source: 'rlhd-name', confidence: 1, name: norm };
     if (threshold < 1) {

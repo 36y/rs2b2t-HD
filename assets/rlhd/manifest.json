@@ -1,6 +1,6 @@
 {
   "generator": "scripts/import-rlhd-assets.py",
-  "generatedAt": "2026-12-30T07:21:16+00:00",
+  "generatedAt": "2026-12-30T07:33:50+00:00",
   "source": {
     "repository": "https://github.com/117HD/RLHD",
     "commit": "7084736a64b3c768eb6e7a3de838623fce6366f6",
@@ -8,7 +8,7 @@
   },
   "outputs": {
     "module": "src/material-assets.mjs",
-    "moduleSha256": "fe1db596714d13625298cb7676751eb76cc71194be30ae63e43de391d3cadb54",
+    "moduleSha256": "bcb26cebaaf88251a206b63241152f50219aa5c7c6d57e82d276c4fdf029c450",
     "attribution": "assets/rlhd/ATTRIBUTION.md"
   },
   "licencePolicy": {
@@ -84,7 +84,7 @@
     "waterTypes": 5,
     "environments": 225,
     "materials": 30,
-    "environmentAreasMapped": 123,
+    "environmentAreasMapped": 119,
     "environmentProfilesConverted": 225,
     "skyPresetsConverted": 9,
     "semanticMaterialNames": 409,
@@ -96,15 +96,17 @@
     "npcOverrideSemanticMaterials": 86,
     "objectOverrideNames": 27458,
     "objectOverrideSemanticMaterials": 19147,
-    "environmentAreasMapped": 123,
-    "environmentAreasUnmapped": 102,
+    "environmentAreasMapped": 119,
+    "environmentAreasUnmapped": 106,
     "skyPresetsConverted": 9
   },
   "extraOutputs": {
     "environmentModule": "src/environment-assets.mjs",
-    "environmentModuleSha256": "b42e9d54acfa96020220d4fc7572faf35aa47d9feeb22da0c37ac1d85374f014",
+    "environmentModuleSha256": "0646f5981e7c3e4cbff4c8aa29a5e398c0acdfdc1a8c499ba679140bdf878fb4",
     "compatModule": "src/compat-assets.mjs",
     "compatModuleSha256": "6f5b3ab79045763b6442f0a6f3681caf6d33e71ecf01bfdb678d2c7de6489a2e",
+    "compatObjectsModule": "src/compat-objects.mjs",
+    "compatObjectsModuleSha256": "1d8d85dbe1932234d87e2721b4e3ccda6af8c7db03d2c255616f1bf87cc25238",
     "compatAudit": "assets/rlhd/compatibility.json"
   },
   "layers": [
